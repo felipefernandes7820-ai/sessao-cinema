@@ -88,32 +88,16 @@ const UI={tab:'all',view:'grid',q:'',genre:'',year:'',min:'',sort:'title',dy:'',
 try{UI.view=localStorage.getItem('sessao-view')||'grid'}catch{}
 
 function home(){
-  const watched=watchedIds(), dated=[...new Set(S.sessions.map(s=>s.movieId))], unknown=undatedOnly();
-  const rated=S.sessions.filter(s=>s.rating).map(s=>s.rating);
-  const favs=movies().filter(m=>m.favorite), want=movies().filter(m=>m.watchlist);
-  const recent=[...S.movies.values()].sort((a,b)=>b.createdAt-a.createdAt).slice(0,14);
-  const activity=[
-    ...S.sessions.map(s=>({t:s.createdAt,id:s.movieId,x:`${s.rewatch?'Reassistiu':'Assistiu'} em ${fdate(s.date)} ${stars(s.rating)}`})),
-    ...[...S.movies.values()].map(m=>({t:m.createdAt,id:m.id,x:m.watchedUndated?'Cadastrado · assistido sem data':'Cadastrado na coleção'}))
-  ].filter(a=>S.movies.has(a.id)).sort((a,b)=>b.t-a.t).slice(0,8);
+  const dated=[...new Set(S.sessions.map(s=>s.movieId))];
+  const favs=movies().filter(m=>m.favorite), queue=movies().filter(m=>m.watchlist&&!isWatched(m.id)), featured=queue[0];
   let last=0;try{last=+localStorage.getItem('sessao-backup')||0}catch{}
-  const queue=want.filter(m=>!isWatched(m.id)), featured=queue[0];
   const rail=items=>`<div class="strip">${items.slice(0,14).map(m=>card(m)).join('')}</div>`;
-  return`<div class="findline"><button class="btn" data-a="finder"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg> Buscar filmes <kbd>Ctrl K</kbd></button><button class="btn" data-a="batch">Importar vários</button></div>
-  <div class="marquee"><div><span class="kicker">${featured?'Na sua fila':'Diário de cinema'}</span>
-  <h1>${featured?esc(featured.title):S.movies.size?'O que ver hoje?':'Sua primeira sessão'}</h1>
-  <p class="lead">${featured?esc(metadata(featured)):S.movies.size?'Escolha um filme da coleção pelo tempo que você tem.':'Busque um filme ou traga sua coleção de um backup do Sessão.'}</p>
-  <div class="row">${featured?`<a class="btn p" href="#/filme/${esc(featured.id)}">Ver filme</a>`:'<button class="btn p" data-a="newMovie">Cadastrar filme</button>'}
-  ${S.movies.size?'<button class="btn" data-a="pick">Sortear filme</button>':'<a class="btn" href="#/backup">Trazer backup</a>'}</div></div></div>
+  return`${featured?`<div class="next">${poster(featured)}<div><p class="mu">Próximo da sua fila</p><h1>${esc(featured.title)}</h1><p class="mu">${esc(metadata(featured))}</p><div class="row"><a class="btn p" href="#/filme/${esc(featured.id)}">Ver filme</a><button class="btn" data-a="pick">Sortear filme</button></div></div></div>`:''}
+  ${queue.length>1?sec('Quero assistir',rail(queue),'<a href="#/colecao" data-a="goWant">Ver fila</a>'):''}
+  ${dated.length?sec('Vistos por último',`<div class="strip">${dated.slice(0,12).map(id=>{const x=sessionsOf(id)[0];return card(S.movies.get(id),fdate(x.date)+' '+stars(x.rating))}).join('')}</div>`,'<a href="#/diario">Ver diário</a>'):''}
   ${catalogHTML()}
-  <div class="metrics"><a href="#/colecao" data-a="goSeen"><b>${watched.size}</b>Assistidos</a><a href="#/diario"><b>${S.sessions.length}</b>Sessões</a><a href="#/colecao" data-a="goWant"><b>${want.length}</b>Na fila</a><a href="#/estatisticas"><b>${rated.length?fnum(avg(rated)):'–'}</b>Nota média</a></div>
-  ${queue.length?sec('Quero assistir',rail(queue),'<a href="#/colecao" data-a="goWant">Ver fila →</a>'):''}
-  ${dated.length?sec('Últimas sessões',`<div class="strip">${dated.slice(0,12).map(id=>{const x=sessionsOf(id)[0];return card(S.movies.get(id),fdate(x.date)+' '+stars(x.rating))}).join('')}</div>`,'<a href="#/diario">Ver diário →</a>'):''}
-  ${recent.length?sec('Adicionados à coleção',rail(recent),'<a href="#/colecao" data-a="goAll">Ver coleção →</a>'):''}
-  ${favs.length?sec('Favoritos',rail(favs),'<a href="#/colecao" data-a="goFav">Ver todos →</a>'):''}
-  ${S.movies.size&&Date.now()-last>30*864e5?'<div class="notice">Guarde uma cópia da coleção.<a href="#/backup">Fazer backup</a></div>':''}
-  ${activity.length?sec('Atividade recente',`<div class="list">${activity.map(a=>{const m=S.movies.get(a.id);return`<div class="li"><a class="th" href="#/filme/${esc(m.id)}">${poster(m)}</a><div class="in"><h3><a href="#/filme/${esc(m.id)}">${esc(m.title)}</a></h3><span class="mu sm">${a.x}</span></div></div>`}).join('')}</div>`):''}
-`;
+  ${favs.length?sec('Favoritos',rail(favs),'<a href="#/colecao" data-a="goFav">Ver todos</a>'):''}
+  ${S.movies.size&&Date.now()-last>30*864e5?'<div class="notice">Guarde uma cópia da coleção.<a href="#/backup">Fazer backup</a></div>':''}`;
 }
 
 function filtered(){
@@ -243,12 +227,12 @@ let catCache={}, catError='';
 try{catCache=JSON.parse(localStorage.getItem(CAT_KEY))||{}}catch{}
 const catBusy=new Set(), catSaving=new Set(), tmdbItems=new Map();
 let dlgRefresh=null; // redesenha cartões abertos no diálogo (busca ou detalhes)
-const slim=r=>({id:Number(r.id),title:r.title,original_title:r.original_title,release_date:r.release_date,poster_path:r.poster_path,overview:r.overview});
+const slim=r=>({popularity:r.popularity,id:Number(r.id),title:r.title,original_title:r.original_title,release_date:r.release_date,poster_path:r.poster_path,overview:r.overview});
 const catFind=t=>findDup({tmdbId:t.id,title:t.title,originalTitle:t.original_title,year:+(t.release_date||'').slice(0,4)||0});
 function catButtons(t){
   const m=catFind(t), seen=!!m&&isWatched(m.id), want=!!m&&!seen&&!!m.watchlist, busy=catSaving.has(t.id);
   const btn=(action,on,label,off)=>`<button type="button" data-a="${action}" data-id="${t.id}" aria-pressed="${on}"${off?' disabled':''}>${label}</button>`;
-  return`<div class="cat-acts">${btn('catSeen',seen,seen?'✓ Assistido':'✓ Assisti',busy)}${btn('catWant',want,want?'✓ Na fila':'+ Quero',busy||seen)}</div>`;
+  return`<div class="cat-acts">${btn('catSeen',seen,seen?'✓ Visto':'✓ Vi',busy)}${btn('catWant',want,want?'✓ Na fila':'+ Quero',busy||seen)}</div>`;
 }
 const catImg=(t,size)=>{const src=tmdbImg(t.poster_path,size);return src?`<img src="${src}" alt="${esc(t.title)}" loading="lazy">`:`<span>${esc(t.title)}</span>`};
 function catCard(t){
@@ -307,7 +291,7 @@ async function catLoad(){
 async function catMark(tid,kind){
   const t=tmdbItems.get(tid);
   if(!t||catSaving.has(tid))return;
-  const repaint=()=>{CATALOG.forEach(([k])=>catPaint(k));dlgRefresh?.()};
+  const repaint=()=>{CATALOG.forEach(([k])=>catPaint(k));paintSearch();dlgRefresh?.()};
   catSaving.add(tid);repaint();
   try{
     let old=catFind(t), movie=null, cover=null;
@@ -346,7 +330,7 @@ function render(){
   if(!db)return;
   const [p,id]=route();
   document.body.dataset.page=p||"inicio";
-  const pages={inicio:home,colecao:collection,diario:diary,listas:lists,estatisticas:statsPage,backup:backupPage,conta:accountPage,filme:()=>film(id),lista:()=>listPage(id)};
+  const pages={busca:searchPage,inicio:home,colecao:collection,diario:diary,listas:lists,estatisticas:statsPage,backup:backupPage,conta:accountPage,filme:()=>film(id),lista:()=>listPage(id)};
   const on={filme:'colecao',lista:'listas'}[p]||p||'inicio';
   $('#nav').innerHTML=NAV.map(([k,t])=>`<a href="#/${k}" class="${on===k?'on ':''}nav-${k}" ${on===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]}"/></svg>${t}</a>`).join('');
   app.innerHTML=(pages[p]||home)();
@@ -356,7 +340,7 @@ function render(){
 addEventListener('hashchange',()=>{if(dlg.open)dlg.close();render();scrollTo(0,0);app.style.animation='none';app.offsetWidth;app.style.animation=''});
 
 /* ---------- Diálogos e avisos ---------- */
-function toast(msg,err){const d=document.createElement('div');d.textContent=msg;if(err)d.className='e';$('#toast').append(d);setTimeout(()=>d.remove(),err?6000:3000)}
+function toast(msg,err){const d=document.createElement('div');d.textContent=msg;if(err)d.className='e';$('#toast').replaceChildren(d);setTimeout(()=>d.remove(),err?6000:3000)}
 function choose(title,text,buttons){
   return new Promise(ok=>{
     ask.innerHTML=`<h3>${esc(title)}</h3><p class="mu" style="margin-top:8px">${esc(text)}</p><form method="dialog" class="acts"><button class="btn" value="">Cancelar</button>${buttons.map(([v,t,c])=>`<button class="btn ${c}" value="${v}">${t}</button>`).join('')}</form>`;
@@ -956,6 +940,7 @@ const ACT={
   newMovie:()=>movieForm(),
   batch:()=>batchForm(),
   catInfo:id=>catInfo(+id),
+  recent:id=>{SEARCH.q=id;$('#q').value=id;runSearch()},
   catPrev:id=>catScroll(id,-1),
   catNext:id=>catScroll(id,1),
   catSeen:id=>catMark(+id,'seen'),
@@ -1214,39 +1199,74 @@ function panel(html){
   dlg.innerHTML=html;
   dlg.showModal();dlg.scrollTop=0;
 }
+/* ---------- Busca (página inteira) ---------- */
+const SEARCH={q:'',found:[],status:'',ctl:null,timer:0};
+const RECENT_KEY='sessao-buscas';
+const recent=()=>{try{return JSON.parse(localStorage.getItem(RECENT_KEY))||[]}catch{return[]}};
+function remember(q){try{localStorage.setItem(RECENT_KEY,JSON.stringify([q,...recent().filter(x=>norm(x)!==norm(q))].slice(0,6)))}catch{}}
 function finder(){
-  panel(`<div id="finder"><div class="head"><h2>Buscar filmes</h2><button data-a="close" class="btn">Fechar</button></div>
-  <input type="search" autofocus placeholder="Buscar qualquer filme" aria-label="Pesquisar filme">
-  <div id="matches"></div><div id="tmdb-matches" aria-live="polite"></div><div class="row" style="margin-top:18px"><button class="btn" data-a="newMovie">Cadastro manual</button><button class="btn" data-a="batch">Importar vários</button></div></div>`);
-  const field=$('#finder input');
-  function refresh(){
-    const q=norm(field.value.trim());
-    const items=movies().filter(m=>[m.title,m.originalTitle,m.director,m.cast,m.year,...m.genres].some(v=>norm(v).includes(q)));
-    $('#matches').innerHTML=items.length?`<p class="sm mu">${q?plural(items.length,'resultado','resultados'):'Sua coleção'}</p><div class="checks list">${items.slice(0,q?5:30).map(m=>`<div class="li"><a class="th" href="#/filme/${esc(m.id)}">${poster(m)}</a><a class="in" href="#/filme/${esc(m.id)}"><h3>${esc(m.title)}</h3><span class="sm mu">${esc([m.year,m.director].filter(Boolean).join(' · '))}</span></a><button class="btn" data-a="log" data-id="${esc(m.id)}">Registrar</button></div>`).join('')}</div>`:'';
-  }
-  let timer, ctl, found=[];
-  const out=$('#tmdb-matches');
-  const note=t=>out.innerHTML=t?`<p class="sm mu" style="margin-top:12px">${esc(t)}</p>`:'';
-  const paint=()=>{if(out.isConnected&&found.length)out.innerHTML=`<p class="sm mu" style="margin:16px 0 8px">Todos os filmes</p><div class="cat-grid">${found.map(catCard).join('')}</div>`};
-  dlgRefresh=()=>{if(out.isConnected){refresh();paint()}};
-  async function search(){
-    clearTimeout(timer);ctl?.abort();found=[];
-    const q=field.value.trim();
-    if(q.length<2){note('');return}
-    const c=ctl=new AbortController();
-    note('Buscando…');
-    try{
-      const d=await api('/api/search?q='+encodeURIComponent(q),c.signal);
-      if(c!==ctl||!out.isConnected)return;
-      found=(d.results||[]).filter(r=>r.title).slice(0,20).map(slim);
-      if(found.length)paint();else note('Nenhum filme encontrado. Tente o título original.');
-    }catch(e){if(c===ctl&&e.name!=='AbortError')note(e.message)}
-  }
-  $('#matches').onclick=e=>{if(e.target.closest('a'))dlg.close()};
-  field.oninput=()=>{refresh();clearTimeout(timer);timer=setTimeout(search,400)};
-  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};
-  refresh();field.focus();
+  if(dlg.open)dlg.close();
+  if(route()[0]!=='busca')location.hash='#/busca';
+  setTimeout(()=>$('#q')?.focus(),60);
 }
+/* Título igual vem antes, depois título que começa com o texto, depois popularidade. Sem pôster vai para o fim. */
+function rank(rows,q,year){
+  const key=titleKey(q);
+  const score=r=>{
+    const names=[r.title,r.original_title].map(titleKey);
+    return (names.includes(key)?4000:names.some(n=>n.startsWith(key))?2000:names.some(n=>n.includes(key))?1000:0)
+      +(year&&(r.release_date||'').startsWith(year)?8000:0)+(r.poster_path?500:-5000)+Math.min(Number(r.popularity)||0,400)+Math.min(Number(r.vote_count)||0,5000)/10;
+  };
+  return rows.map(r=>[score(r),r]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);
+}
+function mineHTML(){
+  const q=norm(SEARCH.q.trim());if(!q)return'';
+  const l=movies().filter(m=>[m.title,m.originalTitle,m.director,m.cast].some(v=>norm(v).includes(q))).slice(0,12);
+  return l.length?sec('Na sua coleção',`<div class="strip">${l.map(m=>card(m)).join('')}</div>`):'';
+}
+function hitRow(r){
+  const t=slim(r);tmdbItems.set(t.id,t);
+  const year=(t.release_date||'').slice(0,4), orig=t.original_title&&t.original_title!==t.title?t.original_title:'';
+  return`<div class="hit"><button type="button" class="cat-poster" data-a="catInfo" data-id="${t.id}" aria-label="Detalhes de ${esc(t.title)}">${catImg(t,'w185')}</button>
+  <div class="hit-in"><button type="button" class="hit-title" data-a="catInfo" data-id="${t.id}">${esc(t.title)} <span>${year}</span></button>${orig?`<p class="hit-orig">${esc(orig)}</p>`:''}<p class="hit-syn">${esc(t.overview||'')}</p>${catButtons(t)}</div></div>`;
+}
+function hitsHTML(){
+  if(SEARCH.status)return`<p class="mu">${esc(SEARCH.status)}</p>`;
+  if(SEARCH.found.length)return`<div class="hits">${SEARCH.found.map(hitRow).join('')}</div>`;
+  const r=recent();
+  return r.length?`<p class="mu sm">Buscas recentes</p><div class="chips">${r.map(x=>`<button type="button" class="btn" data-a="recent" data-id="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:'<p class="mu">Digite o nome de um filme. Você pode juntar o ano, como “Duna 2021”.</p>';
+}
+function searchPage(){
+  return`<div class="searchpage"><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Nome do filme" aria-label="Buscar filme" value="${esc(SEARCH.q)}">
+  <div id="mine">${mineHTML()}</div><div id="hits" aria-live="polite">${hitsHTML()}</div>
+  <p class="mu sm manual">Não achou? <button type="button" data-a="newMovie">Cadastre o filme à mão</button></p></div>`;
+}
+const paintSearch=()=>{const h=$('#hits');if(h){$('#mine').innerHTML=mineHTML();h.innerHTML=hitsHTML()}};
+async function runSearch(){
+  clearTimeout(SEARCH.timer);SEARCH.ctl?.abort();
+  const text=SEARCH.q.trim();
+  if(text.length<2){SEARCH.found=[];SEARCH.status='';paintSearch();return}
+  const c=SEARCH.ctl=new AbortController();
+  SEARCH.status='Buscando…';SEARCH.found=[];paintSearch();
+  const m=text.match(/^(.+?)\s+\(?((?:19|20)\d\d)\)?$/), year=m?m[2]:'';
+  const get=async q=>((await api('/api/search?q='+encodeURIComponent(q),c.signal)).results||[]).filter(r=>r.title);
+  try{
+    let q=m?m[1]:text, rows=await get(q);
+    if(year&&!rows.some(r=>(r.release_date||'').startsWith(year)))rows=(await get(q=text)).concat(rows);
+    while(!rows.length&&q.includes(' '))rows=await get(q=q.slice(0,q.lastIndexOf(' ')));
+    if(c!==SEARCH.ctl)return;
+    SEARCH.found=rank([...new Map(rows.map(r=>[r.id,r])).values()],q,year);
+    SEARCH.status=rows.length?'':'Nenhum filme encontrado. Tente o título original.';
+    if(rows.length)remember(text);
+  }catch(e){if(c!==SEARCH.ctl||e.name==='AbortError')return;SEARCH.status=e.message}
+  paintSearch();
+}
+document.addEventListener('input',e=>{
+  if(e.target.id!=='q')return;
+  SEARCH.q=e.target.value;$('#mine').innerHTML=mineHTML();
+  clearTimeout(SEARCH.timer);SEARCH.timer=setTimeout(runSearch,350);
+});
+document.addEventListener('keydown',e=>{if(e.target.id==='q'&&e.key==='Enter'){e.preventDefault();e.target.blur();runSearch()}});
 function pickMovie(){
   panel(`<div class="head"><h2>O que ver hoje?</h2><button class="btn" data-a="close">Fechar</button></div>
   <div class="two"><label>Escolher entre<select id="pool">${movies().some(m=>m.watchlist&&!isWatched(m.id))?'<option value="queue">Minha fila</option>':''}<option value="unseen">Não assistidos</option><option value="all" ${movies().every(m=>isWatched(m.id))?'selected':''}>Toda a coleção</option><option value="fav">Favoritos</option></select></label>
