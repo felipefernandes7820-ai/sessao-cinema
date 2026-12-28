@@ -101,3 +101,15 @@ main{padding:16px 14px 30px}.head h1{font-size:33px}.film .row .btn{flex:auto}
 .cat-acts button[aria-pressed="true"]{background:#2e7d4f;border-color:#2e7d4f;color:#fff}
 .cat-acts button:disabled:not([aria-pressed="true"]){opacity:.45}
 @media(max-width:600px){.cat-card{flex-basis:128px}}
+button.cat-poster{cursor:pointer;transition:transform .15s ease}
+button.cat-poster:hover{transform:scale(1.03)}
+.cat-strip{padding-top:4px}
+.cat-y{font-size:12px;color:var(--mu);margin-top:-4px}
+.cat-nav{display:flex;gap:6px}
+@media(hover:none){.cat-nav{display:none}}
+.cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
+.cat-grid .cat-card{flex:none}
+.cat-detail{display:grid;grid-template-columns:160px 1fr;gap:18px;margin-top:14px;align-items:start}
+.cat-slot{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.cat-people{margin-top:10px}
+@media(max-width:520px){.cat-detail{grid-template-columns:1fr}.cat-detail .cat-poster{width:150px}}

@@ -233,22 +233,51 @@ const CATALOG=[
   ['sci','Ficção e aventura','Interestelar|2014;A Origem|2010;Blade Runner 2049|2017;A Chegada|2016;Mad Max: Estrada da Fúria|2015;Alien, o Oitavo Passageiro|1979;O Senhor dos Anéis: A Sociedade do Anel|2001;Harry Potter e a Pedra Filosofal|2001;Star Wars|1977;O Exterminador do Futuro 2|1991'],
   ['ani','Animação','A Viagem de Chihiro|2001;Toy Story|1995;Shrek|2001;O Rei Leão|1994;Procurando Nemo|2003;Up: Altas Aventuras|2009;Viva: A Vida é uma Festa|2017;Homem-Aranha no Aranhaverso|2018;Ratatouille|2007;WALL·E|2008'],
   ['ter','Terror e suspense','Corra!|2017;Hereditário|2018;Um Lugar Silencioso|2018;Invocação do Mal|2013;It: A Coisa|2017;Pânico|1996;Se7en|1995;Parasita|2019;O Exorcista|1973;Ilha do Medo|2010'],
+  ['aca','Ação','John Wick|2014;Batman: O Cavaleiro das Trevas|2008;Duro de Matar|1988;Missão: Impossível - Efeito Fallout|2018;Kill Bill: Volume 1|2003;Velozes e Furiosos 5|2011;Pantera Negra|2018;Logan|2017;Os Caçadores da Arca Perdida|1981;Matrix Reloaded|2003'],
+  ['com','Comédia','Se Beber, Não Case!|2009;As Branquelas|2004;Superbad|2007;Gente Grande|2010;Esqueceram de Mim|1990;O Grande Lebowski|1998;Meninas Malvadas|2004;O Máskara|1994;Click|2006;Todo Poderoso|2003'],
+  ['rom','Romance','La La Land|2016;Diário de uma Paixão|2004;Orgulho e Preconceito|2005;Antes do Amanhecer|1995;Como Eu Era Antes de Você|2016;A Culpa é das Estrelas|2014;Brilho Eterno de uma Mente sem Lembranças|2004;10 Coisas que Eu Odeio em Você|1999;Questão de Tempo|2013'],
   ['br','Do Brasil','Ainda Estou Aqui|2024;Cidade de Deus|2002;O Auto da Compadecida|2000;Tropa de Elite|2007;Central do Brasil|1998;Bacurau|2019;Que Horas Ela Volta?|2015;Carandiru|2003;Minha Mãe é uma Peça|2013;Lisbela e o Prisioneiro|2003'],
 ];
 const CAT_KEY='sessao-catalogo-v1';
 let catCache={}, catError='';
 try{catCache=JSON.parse(localStorage.getItem(CAT_KEY))||{}}catch{}
-const catBusy=new Set(), catSaving=new Set();
+const catBusy=new Set(), catSaving=new Set(), tmdbItems=new Map();
+let dlgRefresh=null; // redesenha cartões abertos no diálogo (busca ou detalhes)
+const slim=r=>({id:Number(r.id),title:r.title,original_title:r.original_title,release_date:r.release_date,poster_path:r.poster_path,overview:r.overview});
 const catFind=t=>findDup({tmdbId:t.id,title:t.title,originalTitle:t.original_title,year:+(t.release_date||'').slice(0,4)||0});
-function catCard(t){
-  const m=catFind(t), seen=!!m&&isWatched(m.id), want=!!m&&!seen&&!!m.watchlist, busy=catSaving.has(t.id), img=tmdbImg(t.poster_path,'w342');
-  const inner=img?`<img src="${img}" alt="${esc(t.title)}" loading="lazy">`:`<span>${esc(t.title)}</span>`;
+function catButtons(t){
+  const m=catFind(t), seen=!!m&&isWatched(m.id), want=!!m&&!seen&&!!m.watchlist, busy=catSaving.has(t.id);
   const btn=(action,on,label,off)=>`<button type="button" data-a="${action}" data-id="${t.id}" aria-pressed="${on}"${off?' disabled':''}>${label}</button>`;
-  return`<div class="cat-card">${m?`<a class="cat-poster" href="#/filme/${esc(m.id)}">${inner}</a>`:`<div class="cat-poster">${inner}</div>`}<span class="cat-t">${esc(t.title)}</span>
-  <div class="cat-acts">${btn('catSeen',seen,seen?'✓ Assistido':'✓ Assisti',busy)}${btn('catWant',want,want?'✓ Na fila':'+ Quero',busy||seen)}</div></div>`;
+  return`<div class="cat-acts">${btn('catSeen',seen,seen?'✓ Assistido':'✓ Assisti',busy)}${btn('catWant',want,want?'✓ Na fila':'+ Quero',busy||seen)}</div>`;
 }
+const catImg=(t,size)=>{const src=tmdbImg(t.poster_path,size);return src?`<img src="${src}" alt="${esc(t.title)}" loading="lazy">`:`<span>${esc(t.title)}</span>`};
+function catCard(t){
+  tmdbItems.set(t.id,t);
+  return`<div class="cat-card"><button type="button" class="cat-poster" data-a="catInfo" data-id="${t.id}" aria-label="Detalhes de ${esc(t.title)}">${catImg(t,'w342')}</button><span class="cat-t">${esc(t.title)}</span><span class="cat-y">${esc((t.release_date||'').slice(0,4))}</span>${catButtons(t)}</div>`;
+}
+async function catInfo(tid){
+  const t=tmdbItems.get(tid);if(!t)return;
+  panel(`<div id="cat-info" data-tid="${tid}"><div class="head"><h2>${esc(t.title)}</h2><button class="btn" data-a="close">Fechar</button></div>
+  <div class="cat-detail"><div class="cat-poster">${catImg(t,'w342')}</div><div><p class="sm mu cat-meta">${esc((t.release_date||'').slice(0,4))}</p><p class="cat-syn">${esc(t.overview||'Carregando…')}</p><div class="cat-people sm mu"></div><div class="cat-slot"></div></div></div></div>`);
+  const box=$('#cat-info');
+  const paint=()=>{
+    if(!box.isConnected)return;
+    const m=catFind(t);
+    $('.cat-slot',box).innerHTML=catButtons(t)+(m?`<a class="btn" href="#/filme/${esc(m.id)}" data-a="close">Ver ficha</a>`:'');
+  };
+  dlgRefresh=paint;paint();
+  try{
+    const full=movieFromTMDB(await api('/api/movie/'+tid),tid);
+    if(!box.isConnected)return;
+    $('.cat-meta',box).textContent=metadata(full);
+    $('.cat-syn',box).textContent=full.synopsis||'Sem sinopse em português.';
+    $('.cat-people',box).textContent=[full.director&&'Direção: '+full.director,full.cast&&'Elenco: '+full.cast].filter(Boolean).join(' · ');
+  }catch(e){if(box.isConnected)$('.cat-syn',box).textContent=t.overview||e.message}
+}
+function catScroll(key,dir){const el=$(`[data-row="${key}"]`);el?.scrollBy({left:dir*el.clientWidth*.85,behavior:'smooth'})}
 const catBody=key=>catCache[key]?.items.length?catCache[key].items.map(catCard).join(''):`<p class="mu sm">${esc(catError||'Carregando…')}</p>`;
-const catalogHTML=()=>CATALOG.map(([k,title])=>sec(title,`<div class="cat-strip" data-row="${k}">${catBody(k)}</div>`)).join('');
+const catArrows=k=>`<div class="cat-nav"><button type="button" class="ib" data-a="catPrev" data-id="${k}" aria-label="Anterior">‹</button><button type="button" class="ib" data-a="catNext" data-id="${k}" aria-label="Próximo">›</button></div>`;
+const catalogHTML=()=>CATALOG.map(([k,title])=>sec(title,`<div class="cat-strip" data-row="${k}">${catBody(k)}</div>`,catArrows(k))).join('');
 function catPaint(key){
   const el=$(`[data-row="${key}"]`);if(!el)return;
   const x=el.scrollLeft;el.innerHTML=catBody(key);el.scrollLeft=x;
@@ -265,7 +294,7 @@ async function catLoad(){
           return rows.find(r=>searchMatch(r,info))||rows.find(r=>+(r.release_date||'').slice(0,4)===info.year)||null;
         }catch(e){catError=e.message;return null}
       });
-      const items=found.filter(Boolean).map(r=>({id:Number(r.id),title:r.title,original_title:r.original_title,release_date:r.release_date,poster_path:r.poster_path}));
+      const items=found.filter(Boolean).map(slim);
       if(items.length){
         catError='';
         catCache[key]={t:items.length>=found.length-2?Date.now():0,items};
@@ -276,9 +305,9 @@ async function catLoad(){
   }
 }
 async function catMark(tid,kind){
-  const t=Object.values(catCache).flatMap(c=>c.items).find(x=>x.id===tid);
+  const t=tmdbItems.get(tid);
   if(!t||catSaving.has(tid))return;
-  const repaint=()=>CATALOG.forEach(([k])=>catPaint(k));
+  const repaint=()=>{CATALOG.forEach(([k])=>catPaint(k));dlgRefresh?.()};
   catSaving.add(tid);repaint();
   try{
     let old=catFind(t), movie=null, cover=null;
@@ -926,6 +955,9 @@ const ACT={
   close:()=>dlg.close(),
   newMovie:()=>movieForm(),
   batch:()=>batchForm(),
+  catInfo:id=>catInfo(+id),
+  catPrev:id=>catScroll(id,-1),
+  catNext:id=>catScroll(id,1),
   catSeen:id=>catMark(+id,'seen'),
   catWant:id=>catMark(+id,'want'),
   markSeen:id=>{const m=S.movies.get(id);if(!m||sessionsOf(id).length)return;const val=!m.watchedUndated;commit(s=>s('movies').put({...m,watchedUndated:val,watchlist:val?false:m.watchlist}),val?'Marcado como assistido, sem data.':'Marcação removida.');},
@@ -1184,18 +1216,35 @@ function panel(html){
 }
 function finder(){
   panel(`<div id="finder"><div class="head"><h2>Buscar filmes</h2><button data-a="close" class="btn">Fechar</button></div>
-  <input type="search" autofocus placeholder="Filme, ator ou diretor" aria-label="Pesquisar filme">
-  <div id="matches"></div><div class="row" style="margin-top:18px"><button class="btn p" id="online">Buscar no TMDB</button><button class="btn" data-a="newMovie">Cadastro manual</button><button class="btn" data-a="batch">Importar vários</button></div></div>`);
+  <input type="search" autofocus placeholder="Buscar qualquer filme" aria-label="Pesquisar filme">
+  <div id="matches"></div><div id="tmdb-matches" aria-live="polite"></div><div class="row" style="margin-top:18px"><button class="btn" data-a="newMovie">Cadastro manual</button><button class="btn" data-a="batch">Importar vários</button></div></div>`);
   const field=$('#finder input');
   function refresh(){
     const q=norm(field.value.trim());
     const items=movies().filter(m=>[m.title,m.originalTitle,m.director,m.cast,m.year,...m.genres].some(v=>norm(v).includes(q)));
-    $('#matches').innerHTML=items.length?`<p class="sm mu">${q?plural(items.length,'resultado','resultados'):'Sua coleção'}</p><div class="checks list">${items.slice(0,30).map(m=>`<div class="li"><a class="th" href="#/filme/${esc(m.id)}">${poster(m)}</a><a class="in" href="#/filme/${esc(m.id)}"><h3>${esc(m.title)}</h3><span class="sm mu">${esc([m.year,m.director].filter(Boolean).join(' · '))}</span></a><button class="btn" data-a="log" data-id="${esc(m.id)}">Registrar</button></div>`).join('')}</div>`:'<p class="mu sm">Nenhum filme na coleção para esta busca.</p>';
+    $('#matches').innerHTML=items.length?`<p class="sm mu">${q?plural(items.length,'resultado','resultados'):'Sua coleção'}</p><div class="checks list">${items.slice(0,q?5:30).map(m=>`<div class="li"><a class="th" href="#/filme/${esc(m.id)}">${poster(m)}</a><a class="in" href="#/filme/${esc(m.id)}"><h3>${esc(m.title)}</h3><span class="sm mu">${esc([m.year,m.director].filter(Boolean).join(' · '))}</span></a><button class="btn" data-a="log" data-id="${esc(m.id)}">Registrar</button></div>`).join('')}</div>`:'';
+  }
+  let timer, ctl, found=[];
+  const out=$('#tmdb-matches');
+  const note=t=>out.innerHTML=t?`<p class="sm mu" style="margin-top:12px">${esc(t)}</p>`:'';
+  const paint=()=>{if(out.isConnected&&found.length)out.innerHTML=`<p class="sm mu" style="margin:16px 0 8px">Todos os filmes</p><div class="cat-grid">${found.map(catCard).join('')}</div>`};
+  dlgRefresh=()=>{if(out.isConnected){refresh();paint()}};
+  async function search(){
+    clearTimeout(timer);ctl?.abort();found=[];
+    const q=field.value.trim();
+    if(q.length<2){note('');return}
+    const c=ctl=new AbortController();
+    note('Buscando…');
+    try{
+      const d=await api('/api/search?q='+encodeURIComponent(q),c.signal);
+      if(c!==ctl||!out.isConnected)return;
+      found=(d.results||[]).filter(r=>r.title).slice(0,20).map(slim);
+      if(found.length)paint();else note('Nenhum filme encontrado. Tente o título original.');
+    }catch(e){if(c===ctl&&e.name!=='AbortError')note(e.message)}
   }
   $('#matches').onclick=e=>{if(e.target.closest('a'))dlg.close()};
-  $('#online').onclick=()=>movieForm(null,null,null,field.value.trim());
-  field.oninput=refresh;
-  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const a=$('#matches a');if(a)a.click();else $('#online').click()}};
+  field.oninput=()=>{refresh();clearTimeout(timer);timer=setTimeout(search,400)};
+  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};
   refresh();field.focus();
 }
 function pickMovie(){
