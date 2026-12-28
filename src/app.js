@@ -91,33 +91,34 @@ function home(){
   const watched=watchedIds(), dated=[...new Set(S.sessions.map(s=>s.movieId))], unknown=undatedOnly();
   const rated=S.sessions.filter(s=>s.rating).map(s=>s.rating);
   const favs=movies().filter(m=>m.favorite), want=movies().filter(m=>m.watchlist);
-  const recent=[...S.movies.values()].sort((a,b)=>b.createdAt-a.createdAt).slice(0,6);
+  const recent=[...S.movies.values()].sort((a,b)=>b.createdAt-a.createdAt).slice(0,14);
   const activity=[
     ...S.sessions.map(s=>({t:s.createdAt,id:s.movieId,x:`${s.rewatch?'Reassistiu':'Assistiu'} em ${fdate(s.date)} ${stars(s.rating)}`})),
     ...[...S.movies.values()].map(m=>({t:m.createdAt,id:m.id,x:m.watchedUndated?'Cadastrado · assistido sem data':'Cadastrado na coleção'}))
   ].filter(a=>S.movies.has(a.id)).sort((a,b)=>b.t-a.t).slice(0,8);
   let last=0;try{last=+localStorage.getItem('sessao-backup')||0}catch{}
-  return`<div class="head"><div><h1>Início</h1><p class="sub">Sua coleção e seu histórico de cinema.</p></div><a class="btn" href="#/backup">Backup</a></div>
-  ${!S.movies.size?`<div class="welcome"><div><h1>Comece sua coleção</h1><p>Pesquise um filme ou importe vários de uma franquia.</p></div><div class="row"><button class="btn p" data-a="newMovie">+ Filme</button><button class="btn" data-a="batch">Importar vários</button></div></div>`:''}
-  <div class="stats">
-   <div class="stat"><b>${watched.size}</b><span>Filmes assistidos</span>${unknown.length?`<small>${unknown.length} sem data registrada</small>`:''}</div>
-   <div class="stat"><b>${S.sessions.length}</b><span>Sessões no diário</span></div>
-   <div class="stat"><b>${want.length}</b><span>Quero assistir</span></div>
-   <div class="stat"><b>${rated.length?fnum(avg(rated)):'–'}</b><span>Média das notas</span><small>${plural(rated.length,'avaliação','avaliações')}</small></div></div>
-  ${Date.now()-last>30*864e5?`<div class="notice"><span>${last?'Seu último backup tem mais de 30 dias.':'Proteja a coleção com um backup.'}</span><a href="#/backup">Fazer backup</a></div>`:''}
-  ${S.movies.size?`<div class="welcome" style="margin-top:20px;margin-bottom:0"><div><h3>Adicione uma franquia</h3><p>Importe vários títulos e marque-os como assistidos de uma só vez.</p></div><button class="btn p" data-a="batch">Importar vários</button></div>`:''}
-  ${S.movies.size?sec('Assistidos recentemente',dated.length?`<div class="strip">${dated.slice(0,6).map(id=>{const x=sessionsOf(id)[0];return card(S.movies.get(id),fdate(x.date)+' '+stars(x.rating))}).join('')}</div>`:empty('Nenhuma sessão com data','Filmes marcados como assistidos sem data ficam na coleção. Registre uma sessão quando souber a data.','<button class="btn p" data-a="log">Registrar sessão</button>'),'<a href="#/diario">Ver diário</a>'):''}
-  ${favs.length?sec('Favoritos',`<div class="strip">${favs.slice(0,6).map(m=>card(m)).join('')}</div>`,'<a href="#/colecao" data-a="goFav">Ver todos</a>'):''}
-  ${want.length?sec('Quero assistir',`<div class="strip">${want.slice(0,6).map(m=>card(m)).join('')}</div>`,'<a href="#/colecao" data-a="goWant">Ver todos</a>'):''}
-  ${recent.length?sec('Adicionados à coleção',`<div class="strip">${recent.map(m=>card(m)).join('')}</div>`,'<a href="#/colecao" data-a="goAll">Ver coleção</a>'):''}
+  const queue=want.filter(m=>!isWatched(m.id)), featured=queue[0];
+  const rail=items=>`<div class="strip">${items.slice(0,14).map(m=>card(m)).join('')}</div>`;
+  return`<div class="findline"><button class="btn" data-a="finder"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg> Buscar filmes <kbd>Ctrl K</kbd></button><button class="btn" data-a="batch">Importar vários</button></div>
+  <div class="marquee"><div><span class="kicker">${featured?'Na sua fila':'Diário de cinema'}</span>
+  <h1>${featured?esc(featured.title):S.movies.size?'O que ver hoje?':'Sua primeira sessão'}</h1>
+  <p class="lead">${featured?esc(metadata(featured)):S.movies.size?'Escolha um filme da coleção pelo tempo que você tem.':'Busque um filme ou traga sua coleção de um backup do Sessão.'}</p>
+  <div class="row">${featured?`<a class="btn p" href="#/filme/${esc(featured.id)}">Ver filme</a>`:'<button class="btn p" data-a="newMovie">Cadastrar filme</button>'}
+  ${S.movies.size?'<button class="btn" data-a="pick">Sortear filme</button>':'<a class="btn" href="#/backup">Trazer backup</a>'}</div></div></div>
+  <div class="metrics"><a href="#/colecao" data-a="goSeen"><b>${watched.size}</b>Assistidos</a><a href="#/diario"><b>${S.sessions.length}</b>Sessões</a><a href="#/colecao" data-a="goWant"><b>${want.length}</b>Na fila</a><a href="#/estatisticas"><b>${rated.length?fnum(avg(rated)):'–'}</b>Nota média</a></div>
+  ${queue.length?sec('Quero assistir',rail(queue),'<a href="#/colecao" data-a="goWant">Ver fila →</a>'):''}
+  ${dated.length?sec('Últimas sessões',`<div class="strip">${dated.slice(0,12).map(id=>{const x=sessionsOf(id)[0];return card(S.movies.get(id),fdate(x.date)+' '+stars(x.rating))}).join('')}</div>`,'<a href="#/diario">Ver diário →</a>'):''}
+  ${recent.length?sec('Adicionados à coleção',rail(recent),'<a href="#/colecao" data-a="goAll">Ver coleção →</a>'):''}
+  ${favs.length?sec('Favoritos',rail(favs),'<a href="#/colecao" data-a="goFav">Ver todos →</a>'):''}
+  ${S.movies.size&&Date.now()-last>30*864e5?'<div class="notice">Guarde uma cópia da coleção.<a href="#/backup">Fazer backup</a></div>':''}
   ${activity.length?sec('Atividade recente',`<div class="list">${activity.map(a=>{const m=S.movies.get(a.id);return`<div class="li"><a class="th" href="#/filme/${esc(m.id)}">${poster(m)}</a><div class="in"><h3><a href="#/filme/${esc(m.id)}">${esc(m.title)}</a></h3><span class="mu sm">${a.x}</span></div></div>`}).join('')}</div>`):''}
-  ${!S.movies.size?`<p class="mu sm" style="margin-top:20px">Já usava o Sessão? <a href="#/backup" style="color:var(--ac)">Importe seu backup.</a></p>`:''}`;
+`;
 }
 
 function filtered(){
   const q=norm(UI.q.trim()), watched=watchedIds();
   const list=movies().filter(m=>(UI.tab==='all'||(UI.tab==='seen'&&watched.has(m.id))||(UI.tab==='want'&&m.watchlist)||(UI.tab==='fav'&&m.favorite)||(UI.tab==='unseen'&&!watched.has(m.id)))
-    &&(!q||[...titlesOf(m),norm(m.director),...m.genres.map(norm)].some(t=>t.includes(q)))&&(!UI.genre||m.genres.includes(UI.genre))&&(!UI.year||m.year===+UI.year)&&(!UI.min||ratingOf(m.id)>=+UI.min));
+    &&(!q||[...titlesOf(m),norm(m.director),norm(m.cast),...m.genres.map(norm)].some(t=>t.includes(q)))&&(!UI.genre||m.genres.includes(UI.genre))&&(!UI.year||m.year===+UI.year)&&(!UI.min||ratingOf(m.id)>=+UI.min));
   const sorters={added:(a,b)=>b.createdAt-a.createdAt,year:(a,b)=>b.year-a.year,rating:(a,b)=>ratingOf(b.id)-ratingOf(a.id),watched:(a,b)=>(sessionsOf(b.id)[0]?.date||'').localeCompare(sessionsOf(a.id)[0]?.date||'')};
   return sorters[UI.sort]?list.sort(sorters[UI.sort]):list;
 }
@@ -135,7 +136,7 @@ function collection(){
   const tabs=[['all','Todos',all.length],['seen','Assistidos',watched.size],['want','Quero assistir',all.filter(m=>m.watchlist).length],['fav','Favoritos',all.filter(m=>m.favorite).length],['unseen','Não assistidos',all.length-watched.size]];
   return`<div class="head"><div><h1>Minha coleção</h1><p class="sub">${plural(all.length,'filme','filmes')} na biblioteca</p></div><div class="row"><button class="btn p" data-a="batch">Importar vários</button><button class="btn${UI.view==='grid'?' on':''}" data-a="view" data-id="grid" aria-label="Visualizar em grade" title="Grade">▦</button><button class="btn${UI.view==='list'?' on':''}" data-a="view" data-id="list" aria-label="Visualizar em lista" title="Lista">☰</button></div></div>
   <div class="tabs">${tabs.map(([k,t,n])=>`<button class="${UI.tab===k?'on':''}" data-a="tab" data-id="${k}" aria-pressed="${UI.tab===k}">${t}<span class="tabnum">${n}</span></button>`).join('')}</div>
-  <div class="filters"><input type="search" data-f="q" placeholder="Título, diretor ou gênero" aria-label="Buscar na coleção" value="${esc(UI.q)}">
+  <div class="filters"><input type="search" data-f="q" placeholder="Título, direção, elenco ou gênero" aria-label="Buscar na coleção" value="${esc(UI.q)}">
   <select data-f="genre" aria-label="Gênero">${opt('','Gênero',UI.genre)}${genres.map(g=>opt(g,g,UI.genre)).join('')}</select>
   <select data-f="year" aria-label="Ano">${opt('','Ano',UI.year)}${years.map(y=>opt(y,y,UI.year)).join('')}</select>
   <select data-f="min" aria-label="Nota mínima">${opt('','Nota mínima',UI.min)}${[5,4.5,4,3.5,3,2.5,2,1.5,1,.5].map(n=>opt(n,'★ '+fnum(n)+(n<5?' ou mais':''),UI.min)).join('')}</select>
@@ -144,12 +145,13 @@ function collection(){
 }
 
 function diary(){
+  if(UI.calendar)return calendarPage();
   const years=[...new Set(S.sessions.map(s=>s.date.slice(0,4)))];
   if(!years.includes(UI.dy))UI.dy='';
   const l=S.sessions.filter(s=>(!UI.dy||s.date.startsWith(UI.dy))&&(!UI.dm||s.date.slice(5,7)===UI.dm));
   const groups={};l.forEach(s=>(groups[s.date.slice(0,7)]??=[]).push(s));
   const unknown=undatedOnly();
-  return`<div class="head"><h1>Diário</h1><div class="row">
+  return`<div class="head"><h1>Diário</h1><div class="row"><button class="btn" data-a="calendar">Calendário</button>
   <select data-f="dm" aria-label="Mês" style="width:auto"><option value="">Todos os meses</option>${MES.map((m,i)=>{const v=String(i+1).padStart(2,'0');return`<option value="${v}"${UI.dm===v?' selected':''}>${m}</option>`}).join('')}</select>
   <select data-f="dy" aria-label="Ano" style="width:auto"><option value="">Todos os anos</option>${years.map(y=>`<option${UI.dy===y?' selected':''}>${y}</option>`).join('')}</select></div></div>
   ${l.length?Object.entries(groups).map(([k,v])=>sec(`${MES[k.slice(5)-1]} ${k.slice(0,4)}`,`<div class="list">${v.map(s=>sessionRow(s)).join('')}</div>`,`<span class="mu sm">${plural(v.length,'sessão','sessões')}</span>`)).join(''):empty(S.sessions.length?'Nenhuma sessão neste período':'Nenhuma sessão com data',S.sessions.length?'Escolha outro mês ou ano.':'Cada vez que você assistir a um filme, registre a data e a nota.','<button class="btn p" data-a="log">Registrar sessão</button>')}
@@ -216,7 +218,7 @@ function statsPage(){
 
 function backupPage(){
   return`<div class="head"><h1>Backup</h1></div>
-  <p class="mu" style="max-width:620px">Seus dados ficam neste navegador e neste endereço. Limpar os dados do site pode apagar a coleção. Exporte um backup com frequência e guarde-o em um lugar seguro.</p>
+  <p class="mu" style="max-width:620px">O Sessão mantém uma cópia neste navegador. Confira a sincronização em Conta antes de limpar os dados do site. Exporte um backup com frequência e guarde-o em um lugar seguro.</p>
   ${sec('Exportar',`<p class="sm mu" style="margin-bottom:12px">${plural(S.movies.size,'filme','filmes')}, ${plural(S.sessions.length,'sessão','sessões')} e ${plural(S.lists.length,'lista','listas')}, com as capas.</p><button class="btn p" data-a="export">Exportar backup</button>`)}
   ${sec('Importar',`<p class="sm mu" style="margin-bottom:12px">Restaure um arquivo exportado pelo Sessão ou leve seus filmes, sessões, listas e capas para outro dispositivo. A importação aceita backups da versão anterior. Após entrar na mesma conta, os dados sincronizam automaticamente entre dispositivos.</p><label class="btn">Escolher arquivo<input type="file" id="imp" accept=".json,application/json" hidden></label>`)}
   ${sec('Recuperação',`<p class="sm mu" style="margin-bottom:12px">Quando houver conflito de sincronização, uma cópia dos dois lados fica neste dispositivo.</p><div class="row"><button class="btn" data-a="recoverLocal">Exportar cópia local</button><button class="btn" data-a="recoverCloud">Exportar cópia da nuvem</button></div>`)}`;
@@ -228,10 +230,12 @@ ICON.conta='M20 21v-2a7 7 0 0 0-7-7h-2a7 7 0 0 0-7 7v2M12 3a4 4 0 1 0 0 8 4 4 0 
 const NAV=[['inicio','Início'],['colecao','Coleção'],['diario','Diário'],['listas','Listas'],['estatisticas','Estatísticas'],['backup','Backup'],['conta','Conta']];
 const route=()=>location.hash.replace(/^#\/?/,'').split('/');
 function render(){
+  if(!db)return;
   const [p,id]=route();
+  document.body.dataset.page=p||"inicio";
   const pages={inicio:home,colecao:collection,diario:diary,listas:lists,estatisticas:statsPage,backup:backupPage,conta:accountPage,filme:()=>film(id),lista:()=>listPage(id)};
   const on={filme:'colecao',lista:'listas'}[p]||p||'inicio';
-  $('#nav').innerHTML=NAV.map(([k,t])=>`<a href="#/${k}" class="${on===k?'on ':''}${k==='backup'?'nav-backup':''}" ${on===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]}"/></svg>${t}</a>`).join('');
+  $('#nav').innerHTML=NAV.map(([k,t])=>`<a href="#/${k}" class="${on===k?'on ':''}nav-${k}" ${on===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]}"/></svg>${t}</a>`).join('');
   app.innerHTML=(pages[p]||home)();
   const imp=$('#imp');if(imp)imp.onchange=()=>imp.files[0]&&importBackup(imp.files[0]);
 }
@@ -274,7 +278,7 @@ async function shrink(file){
   }catch{throw new Error('Não consegui ler essa imagem. Use JPG, PNG ou WebP.')}
   finally{URL.revokeObjectURL(url)}
 }
-function movieForm(id,after,link){
+function movieForm(id,after,link,seed){
   const m=id?S.movies.get(id):{genres:[]};
   let cover=null, preview=null, tmdbId=link?.tmdbId||m.tmdbId||null, busy=false, uploading=false, seq=0;
   const all=[...new Set([...GENRES,...[...S.movies.values()].flatMap(x=>x.genres)])];
@@ -342,6 +346,7 @@ function movieForm(id,after,link){
     }catch(e){if(n===seq)note(e.message)}
     finally{if(n===seq)busy=false}
   });
+  if(seed){const input=$("#tm input",form);input.value=seed;input.dispatchEvent(new Event("input"))}
   if(!id){const want=form.elements.watchlist,seen=form.elements.undated;want.onchange=()=>{if(want.checked)seen.checked=false};seen.onchange=()=>{if(seen.checked)want.checked=false}}
   form.elements.cover.onchange=async e=>{
     const file=e.target.files[0];if(!file)return;
@@ -456,7 +461,7 @@ function batchForm(){
   <div class="batch-result"><div class="batch-tools"><strong id="batch-count" class="sm">0 selecionados</strong><div class="row"><button class="btn" type="button" data-b="all">Selecionar exibidos</button><button class="btn" type="button" data-b="none">Desmarcar todos</button><button class="btn" type="button" data-b="filter" aria-pressed="false">Só selecionados</button></div></div><div style="padding:8px 10px;border-bottom:1px solid var(--ln)"><input id="batch-find" type="search" placeholder="Filtrar os resultados" aria-label="Filtrar resultados"></div><div class="batch-items" id="batch-items"></div></div>
   <span class="batch-label">Como adicionar os filmes?</span>
   <div class="batch-mode">
-    ${[['seen','Assistidos sem data','Não cria sessões nem datas fictícias.'],['collection','Só coleção','Sem alterar o status de assistido.'],['watchlist','Quero assistir','Adiciona à fila os que ainda não viu.'],['dated','Registrar com data','Cria uma sessão na data informada.']].map(([v,t,desc])=>`<label class="mode-option"><input type="radio" name="batch-mode" value="${v}"${v==='seen'?' checked':''}><span><strong>${t}</strong><small>${desc}</small></span></label>`).join('')}
+    ${[['seen','Assistidos sem data','Não cria sessões nem datas fictícias.'],['collection','Só coleção','Sem alterar o status de assistido.'],['watchlist','Quero assistir','Adiciona à fila os que ainda não viu.'],['dated','Registrar com data','Cria uma sessão na data informada.']].map(([v,t,desc])=>`<label class="mode-option"><input type="radio" name="batch-mode" value="${v}"${v==='collection'?' checked':''}><span><strong>${t}</strong><small>${desc}</small></span></label>`).join('')}
   </div>
   <div class="batch-extra">
     <label class="batch-label full" id="batch-date-wrap" hidden>Data em que assistiu todos os selecionados<input type="date" id="batch-date" max="${today()}" min="1900-01-01"><small class="mu">Use apenas se realmente os assistiu no mesmo dia. Filmes já vistos ganham uma nova sessão, exceto se já tiverem uma nessa data.</small></label>
@@ -668,15 +673,15 @@ function batchForm(){
 
 
 /* ---------- Sessão ---------- */
-function sessionForm(movieId,sid){
-  if(!S.movies.size){toast('Cadastre o filme primeiro.');return movieForm(null,id=>sessionForm(id))}
-  const s=sid?S.sessions.find(x=>x.id===sid):{movieId:movieId||'',date:today(),rating:0,review:''};
+function sessionForm(movieId,sid,initialDate=today()){
+  if(!S.movies.size){toast('Cadastre o filme primeiro.');return movieForm(null,id=>sessionForm(id,null,initialDate))}
+  const s=sid?S.sessions.find(x=>x.id===sid):{movieId:movieId||'',date:initialDate,rating:0,review:''};
   let rating=s.rating||0, rewTouched=!!sid;
   const form=openForm(`<h3>${sid?'Editar sessão':'Registrar sessão'}</h3><div class="f">
   <label class="w">Buscar na coleção<input type="search" name="movieSearch" placeholder="Digite título ou ano" autocomplete="off"></label>
   <label class="w">Filme *<select name="movie"><option value="">Escolha um filme</option>${movies().map(m=>`<option value="${esc(m.id)}"${m.id===s.movieId?' selected':''}>${esc(m.title)} (${m.year})</option>`).join('')}</select></label>
   ${sid?'':'<div class="w sm"><button type="button" id="nm" style="color:var(--ac)">+ Cadastrar um filme que não está na lista</button></div>'}
-  <label>Data em que assisti *<input type="date" name="date" value="${esc(s.date)}" max="${today()}" min="1900-01-01"></label>
+  <div><label>Data em que assisti *<input type="date" name="date" value="${esc(s.date)}" max="${today()}" min="1900-01-01"></label><div class="row"><button type="button" class="btn ghost" data-offset="0">Hoje</button><button type="button" class="btn ghost" data-offset="1">Ontem</button></div></div>
   <div class="fd">Nota (opcional)<div class="rate"><div class="rs">★★★★★<span class="fill">★★★★★</span><span class="hit">${Array.from({length:10},(_,i)=>`<button type="button" data-v="${(i+1)/2}" aria-label="${fnum((i+1)/2)} estrelas"></button>`).join('')}</span></div></div><div class="row" style="margin-top:7px"><select name="ratingSelect" aria-label="Nota exata" style="width:auto;flex:1"><option value="0">Sem nota</option>${Array.from({length:10},(_,i)=>(i+1)/2).map(v=>`<option value="${v}">${fnum(v)} ★</option>`).join('')}</select><button type="button" class="btn ghost" id="rc">Limpar</button></div></div>
   <label class="w">Comentário (opcional)<textarea name="review" rows="4">${esc(s.review)}</textarea></label>
   <label class="ck"><input type="checkbox" name="rewatch"${s.rewatch?' checked':''}>Foi uma reassistida</label>
@@ -691,6 +696,7 @@ function sessionForm(movieId,sid){
     m.watchlist=false; m.watchedUndated=false;
     if(await commit(st=>{st('sessions').put(rec);st('movies').put(m)},sid?'Sessão atualizada.':'Sessão registrada no diário.'))dlg.close();
   });
+  $$("[data-offset]",form).forEach(b=>b.onclick=()=>{const d=new Date(today()+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-Number(b.dataset.offset));form.elements.date.value=d.toISOString().slice(0,10);form.elements.date.dispatchEvent(new Event("change"))});
   const paint=v=>{const b=$$('.hit button',form)[v*2-1];$('.fill',form).style.width=v?(b.offsetLeft+b.offsetWidth)+'px':'0';form.elements.ratingSelect.value=String(v);$$('.hit button',form).forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.v)===v)))};
   const hit=$('.hit',form);
   hit.onclick=e=>{const v=e.target.dataset.v;if(v){rating=+v;paint(rating)}};
@@ -823,6 +829,11 @@ async function importBackup(file){
 
 /* ---------- Ações ---------- */
 const ACT={
+  finder, pick:pickMovie, logDay:()=>sessionForm(null,null,UI.day),
+  goSeen:()=>Object.assign(UI,{tab:'seen',q:'',genre:'',year:'',min:''}),
+  calendar:()=>{UI.calendar=!UI.calendar; UI.month=today().slice(0,7); UI.day='';render()},
+  moveMonth:step=>{const [y,m]=UI.month.split('-').map(Number);UI.month=new Date(Date.UTC(y,m-1+Number(step),1)).toISOString().slice(0,7);UI.day='';render()},
+  day:d=>{UI.day=UI.day===d?'':d;render()},
   syncNow:()=>syncNow(true),
   signOut:()=>signOut(),
   recoverLocal:()=>exportRecovery('local'),
@@ -884,7 +895,7 @@ function accountPage(){
   <div class="account-panel">
   ${sec('Sincronização',`<p class="mu" data-sync-label>${esc(syncState)}</p><div class="row" style="margin-top:14px">
   ${localMode?'': '<button class="btn p" data-a="syncNow">Sincronizar agora</button>'}
-  <a class="btn" href="#/backup">Backup e migração</a></div>`)}
+  <a class="btn" href="#/backup">Backup e migração</a><a class="btn" href="#/estatisticas">Estatísticas</a></div>`)}
   ${localMode?'':sec('Sessão',`<p class="mu">${esc(currentUser||'')}</p><button class="btn" style="margin-top:12px" data-a="signOut">Sair desta conta</button>
   <p class="sm mu" style="margin-top:10px">O cache deste dispositivo permanece no navegador. Em aparelhos compartilhados, use um perfil privado.</p>`)}
   </div>`;
@@ -933,13 +944,14 @@ async function applySnapshot(local,target,base){
       t.objectStore('meta').put({id:'base',entries:base});
     }catch(e){t.abort();no(e)}
   });
+  return changes.length;
 }
 function scheduleSync(){
   if(!currentUser||localMode||!supabase)return;
   clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(false),800);
 }
 async function syncNow(manual=false){
-  if(!currentUser||!supabase||!db||localMode)return false;
+  if(!currentUser||!supabase||!db||localMode||(!manual&&(dlg.open||ask.open)))return false;
   if(syncTask){
     const result=await syncTask;
     if(!manual||result)return result;
@@ -978,8 +990,7 @@ async function syncNow(manual=false){
       for(const c of plan.changes)updated.set(JSON.stringify([c.kind,c.id]),{version:c.expected_version+1,value:c.payload});
       const next={};
       for(const [key,r] of updated)next[key]={version:r.version,hash:await fingerprint(r.value)};
-      await applySnapshot(local,plan.target,next);
-      await load();render();
+      if(await applySnapshot(local,plan.target,next)){await load();render()}
       setSyncState('Sincronizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
       if(manual)toast('Sincronização concluída.');
       return true;
@@ -1012,24 +1023,36 @@ function showAuth(message=''){
   document.body.classList.add('locked');
   let shell=$('#auth-shell');
   if(!shell){shell=document.createElement('div');shell.id='auth-shell';shell.className='auth-shell';document.body.prepend(shell)}
-  shell.innerHTML=`<h1>Sessão</h1><p class="mu">Entre para sincronizar seu diário de cinema.</p>
+  let signup=false;
+  shell.innerHTML=`<div class="lobby"><strong>Sessão</strong><h2>Todo filme tem uma história sua.</h2></div>
+  <div class="entry"><span class="kicker">Diário de cinema</span><h1>Entrar</h1><p class="mu" id="intro">Acesse sua coleção, notas e listas.</p>
     ${configured?'': '<p class="err">Configure VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY antes de publicar.</p>'}
     ${configured?`<form id="auth-form"><label>E-mail<input type="email" name="email" autocomplete="email" required></label>
-    <label>Senha<input type="password" name="password" autocomplete="current-password" minlength="6" required></label>
+    <div><label for="pass">Senha</label><span class="passline"><input id="pass" type="password" name="password" autocomplete="current-password" minlength="6" required><button type="button" id="reveal">Mostrar</button></span></div>
     <p id="auth-message" class="mu sm" role="status">${esc(message)}</p>
-    <div class="row"><button class="btn p" type="submit" value="login">Entrar</button><button class="btn" type="submit" value="signup">Criar conta</button></div></form>`:''}`;
+    <button class="btn p" type="submit">Entrar</button><button class="switch" type="button">Criar uma conta</button></form>`:''}</div>`;
   const form=$('#auth-form');
+  if(form){
+    $('#reveal').onclick=()=>{const f=$('#pass');f.type=f.type==='password'?'text':'password';$('#reveal').textContent=f.type==='password'?'Mostrar':'Ocultar'};
+    $('.switch',form).onclick=()=>{
+      signup=!signup;
+      $('.entry h1').textContent=$('[type=submit]',form).textContent=signup?'Criar conta':'Entrar';
+      $('#intro').textContent=signup?'Use seu e-mail e uma senha de pelo menos 6 caracteres.':'Acesse sua coleção, notas e listas.';
+      $('.switch',form).textContent=signup?'Já tenho conta':'Criar uma conta';
+      $('#pass').autocomplete=signup?'new-password':'current-password';$('#auth-message').textContent='';
+    };
+  }
   if(form)form.onsubmit=async e=>{
     e.preventDefault();const buttons=$$('button',form), msg=$('#auth-message');
     buttons.forEach(b=>b.disabled=true);msg.textContent='Aguarde…';
     try{
       const email=form.elements.email.value.trim(),password=form.elements.password.value;
-      const signup=e.submitter?.value==='signup';
+
       const {data,error}=signup?await supabase.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}}):
         await supabase.auth.signInWithPassword({email,password});
       if(error)throw error;
       msg.textContent=signup&&!data.session?'Confira seu e-mail para confirmar a conta.':'Entrando…';
-    }catch(err){msg.textContent=err.message||'Não foi possível entrar.'}
+    }catch(err){msg.textContent=({invalid_credentials:'Confira seu e-mail e sua senha.',email_not_confirmed:'Confirme seu e-mail antes de entrar.',weak_password:'Escolha uma senha mais forte.',over_email_send_rate_limit:'Aguarde alguns minutos antes de pedir outro e-mail.'})[err.code]||err.message||'Não foi possível entrar.'}
     finally{buttons.forEach(b=>b.disabled=false)}
   };
 }
@@ -1048,7 +1071,7 @@ async function activate(session){
   urls.forEach(u=>URL.revokeObjectURL(u));urls.clear();
   S={movies:new Map(),sessions:[],lists:[],byMovie:new Map()};
   currentUser=id;
-  if(!id){showAuth();return}
+  if(!id){dlg.close();ask.close();app.textContent='';showAuth();return}
   db=await openDB(id);db.onversionchange=()=>db?.close();
   await load();
   $('#auth-shell')?.remove();document.body.classList.remove('locked');
@@ -1067,3 +1090,60 @@ else{
   addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleSync()});
   setInterval(()=>{if(document.visibilityState==='visible')scheduleSync()},60000);
 }
+function panel(html){
+  dlg.className='';dlg.onclick=dlg.onchange=dlg.onclose=dlg.oncancel=null;
+  dlg.innerHTML=html;
+  dlg.showModal();dlg.scrollTop=0;
+}
+function finder(){
+  panel(`<div id="finder"><div class="head"><h2>Buscar filmes</h2><button data-a="close" class="btn">Fechar</button></div>
+  <input type="search" autofocus placeholder="Filme, ator ou diretor" aria-label="Pesquisar filme">
+  <div id="matches"></div><div class="row" style="margin-top:18px"><button class="btn p" id="online">Buscar no TMDB</button><button class="btn" data-a="newMovie">Cadastro manual</button><button class="btn" data-a="batch">Importar vários</button></div></div>`);
+  const field=$('#finder input');
+  function refresh(){
+    const q=norm(field.value.trim());
+    const items=movies().filter(m=>[m.title,m.originalTitle,m.director,m.cast,m.year,...m.genres].some(v=>norm(v).includes(q)));
+    $('#matches').innerHTML=items.length?`<p class="sm mu">${q?plural(items.length,'resultado','resultados'):'Sua coleção'}</p><div class="checks list">${items.slice(0,30).map(m=>`<div class="li"><a class="th" href="#/filme/${esc(m.id)}">${poster(m)}</a><a class="in" href="#/filme/${esc(m.id)}"><h3>${esc(m.title)}</h3><span class="sm mu">${esc([m.year,m.director].filter(Boolean).join(' · '))}</span></a><button class="btn" data-a="log" data-id="${esc(m.id)}">Registrar</button></div>`).join('')}</div>`:'<p class="mu sm">Nenhum filme na coleção para esta busca.</p>';
+  }
+  $('#matches').onclick=e=>{if(e.target.closest('a'))dlg.close()};
+  $('#online').onclick=()=>movieForm(null,null,null,field.value.trim());
+  field.oninput=refresh;
+  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const a=$('#matches a');if(a)a.click();else $('#online').click()}};
+  refresh();field.focus();
+}
+function pickMovie(){
+  panel(`<div class="head"><h2>O que ver hoje?</h2><button class="btn" data-a="close">Fechar</button></div>
+  <div class="two"><label>Escolher entre<select id="pool">${movies().some(m=>m.watchlist&&!isWatched(m.id))?'<option value="queue">Minha fila</option>':''}<option value="unseen">Não assistidos</option><option value="all" ${movies().every(m=>isWatched(m.id))?'selected':''}>Toda a coleção</option><option value="fav">Favoritos</option></select></label>
+  <label>Tempo disponível<select id="minutes"><option value="0">Qualquer duração</option>${[90,120,150,180].map(n=>`<option value="${n}">Até ${n} min</option>`).join('')}</select></label></div>
+  <div id="choice" aria-live="polite"></div><button id="again" class="btn">Sortear outro</button>`);
+  let previous;
+  function draw(){
+    const mode=$('#pool').value, max=+$('#minutes').value;
+    const items=movies().filter(m=>(!max||m.duration>0&&m.duration<=max)&&(mode==='all'||(mode==='fav'?m.favorite:!isWatched(m.id)&&(mode!=='queue'||m.watchlist))));
+    const candidates=items.filter(m=>m.id!==previous);
+    const m=candidates[Math.floor(Math.random()*candidates.length)]||items[0];
+    previous=m?.id;$('#again').disabled=items.length<2;
+    $('#choice').innerHTML=m?`<div class="pick">${poster(m)}<div><h2>${esc(m.title)}</h2><p class="mu">${esc(metadata(m))}</p><div class="row"><a class="btn p" href="#/filme/${esc(m.id)}">Ver filme</a><button data-a="log" data-id="${esc(m.id)}" class="btn">Registrar</button></div></div></div>`:'<p style="margin:22px 0">Nenhum filme com esses filtros. Experimente outra duração ou toda a coleção.</p>';
+  }
+  $('#again').onclick=$('#pool').onchange=$('#minutes').onchange=draw;draw();
+}
+function calendarPage(){
+  const [year,month]=UI.month.split('-').map(Number);
+  const days=new Date(year,month,0).getDate(), start=new Date(year,month-1,1).getDay();
+  const entries=S.sessions.filter(s=>s.date.startsWith(UI.month)), list=entries.filter(s=>!UI.day||s.date===UI.day);
+  return `<div class="head"><h1>Diário</h1><button class="btn" data-a="calendar">Ver em lista</button></div>
+  <div class="calendar"><div class="row"><button class="btn" data-a="moveMonth" data-id="-1" aria-label="Mês anterior">‹</button><strong>${MES[month-1]} ${year}</strong><button class="btn" data-a="moveMonth" data-id="1" aria-label="Próximo mês">›</button></div>
+  <div class="monthgrid">${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(d=>`<span class="mu">${d}</span>`).join('')}${'<span></span>'.repeat(start)}
+  ${Array.from({length:days},(_,i)=>{
+    const date=UI.month+'-'+String(i+1).padStart(2,'0'), n=entries.filter(s=>s.date===date).length;
+    return `<button ${date===today()?'aria-current="date"':''} class="${n?'filled':''} ${date===UI.day?'selected':''}" aria-label="${fdate(date)}, ${plural(n,'sessão','sessões')}" aria-pressed="${date===UI.day}" data-a="day" data-id="${date}">${i+1}<i>${'•'.repeat(Math.min(n,3))}</i></button>`
+  }).join('')}</div></div>
+  ${UI.day&&UI.day<=today()?'<button class="btn p" data-a="logDay">Registrar neste dia</button>':''}
+  ${sec(UI.day?fdate(UI.day):'Neste mês',list.length?list.map(s=>sessionRow(s)).join(''):'<p class="mu">Nenhuma sessão registrada nesse período.</p>',plural(list.length,'sessão','sessões'))}`;
+}
+document.addEventListener('keydown',e=>{
+  if(!db||ask.open||dlg.open||e.altKey)return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();finder()}
+});
+
+
