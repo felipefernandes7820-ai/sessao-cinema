@@ -87,7 +87,7 @@ main{padding:16px 14px 30px}.head h1{font-size:33px}.film .row .btn{flex:auto}
 
 .passline{display:block;margin-top:8px}
 .marquee h1,.pick h2{overflow-wrap:anywhere}
-@media(max-width:999px){body[data-page="inicio"] .findline{display:none}body[data-page="inicio"] .marquee{margin-top:3px}}
+@media(max-width:999px){body[data-page="inicio"] .marquee{margin-top:3px}}
 .monthgrid button[aria-current="date"]{box-shadow:inset 0 0 0 1px var(--ac)}
 
 .cat-strip{display:flex;gap:12px;overflow-x:auto;padding-bottom:10px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
@@ -145,3 +145,4 @@ button.cat-poster:hover{transform:none;outline:2px solid var(--ac)}
 .filters{flex-wrap:wrap}.filters>select{flex:1 1 40%;width:auto}
 .head .row select{flex:1;min-width:0}
 }
+.findline>button:first-child{min-height:52px;font-size:16px}

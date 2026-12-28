@@ -92,7 +92,8 @@ function home(){
   const favs=movies().filter(m=>m.favorite), queue=movies().filter(m=>m.watchlist&&!isWatched(m.id)), featured=queue[0];
   let last=0;try{last=+localStorage.getItem('sessao-backup')||0}catch{}
   const rail=items=>`<div class="strip">${items.slice(0,14).map(m=>card(m)).join('')}</div>`;
-  return`${featured?`<div class="next">${poster(featured)}<div><p class="mu">Próximo da sua fila</p><h1>${esc(featured.title)}</h1><p class="mu">${esc(metadata(featured))}</p><div class="row"><a class="btn p" href="#/filme/${esc(featured.id)}">Ver filme</a><button class="btn" data-a="pick">Sortear filme</button></div></div></div>`:''}
+  return`<div class="findline"><button class="btn" data-a="finder"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg> Buscar filmes <kbd>Ctrl K</kbd></button></div>
+  ${featured?`<div class="next">${poster(featured)}<div><p class="mu">Próximo da sua fila</p><h1>${esc(featured.title)}</h1><p class="mu">${esc(metadata(featured))}</p><div class="row"><a class="btn p" href="#/filme/${esc(featured.id)}">Ver filme</a><button class="btn" data-a="pick">Sortear filme</button></div></div></div>`:''}
   ${queue.length>1?sec('Quero assistir',rail(queue),'<a href="#/colecao" data-a="goWant">Ver fila</a>'):''}
   ${dated.length?sec('Vistos por último',`<div class="strip">${dated.slice(0,12).map(id=>{const x=sessionsOf(id)[0];return card(S.movies.get(id),fdate(x.date)+' '+stars(x.rating))}).join('')}</div>`,'<a href="#/diario">Ver diário</a>'):''}
   ${catalogHTML()}
