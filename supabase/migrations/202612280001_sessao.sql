@@ -101,6 +101,7 @@ create table if not exists sessao_private.tmdb_quota (
   minute_start timestamptz not null,
   requests integer not null
 );
+alter table sessao_private.tmdb_quota enable row level security;
 revoke all on sessao_private.tmdb_quota from public, anon, authenticated;
 create or replace function public.sessao_consume_tmdb_quota()
 returns boolean

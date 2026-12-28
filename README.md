@@ -2,6 +2,14 @@
 
 Diário pessoal de cinema em português. A interface original foi preservada e ampliada com contas Supabase, sincronização entre dispositivos e importação de coleções do TMDB.
 
+## Instância publicada
+
+- Site em [Sessão no GitHub Pages](https://felipefernandes7820-ai.github.io/sessao-cinema/).
+- Código em [sessao-cinema](https://github.com/felipefernandes7820-ai/sessao-cinema).
+- O projeto Supabase **sessão** recebeu a estrutura do banco, a função `tmdb`, os segredos e as URLs de autenticação.
+
+Para começar, crie uma conta no site ou entre com uma conta existente do Supabase Auth desse projeto. Confirme o e-mail se solicitado. Em **Backup**, importe o JSON exportado da versão antiga. Depois confira **Conta → Sincronizar agora** e entre com a mesma conta no iPhone.
+
 ## Componentes
 
 - GitHub Pages hospeda os arquivos estáticos gerados pelo Vite.
