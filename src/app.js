@@ -301,8 +301,9 @@ async function catMark(tid,kind){
     }
     const scroll=$$('.cat-strip').map(x=>x.scrollLeft);
     catSaving.delete(tid);
-    await commit(s=>{s('movies').put(m);if(cover)s('covers').put({id:m.id,...cover})},msg);
+    const saved=await commit(s=>{s('movies').put(m);if(cover)s('covers').put({id:m.id,...cover})},msg);
     $$('.cat-strip').forEach((x,i)=>x.scrollLeft=scroll[i]||0);
+    if(saved&&kind==='seen'&&m.watchedUndated)sessionForm(m.id); // nota e data; cancelar mantém como assistido
   }catch(e){toast(e.message,true)}
   finally{catSaving.delete(tid);repaint()}
 }
