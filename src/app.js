@@ -105,6 +105,7 @@ function home(){
   <p class="lead">${featured?esc(metadata(featured)):S.movies.size?'Escolha um filme da coleção pelo tempo que você tem.':'Busque um filme ou traga sua coleção de um backup do Sessão.'}</p>
   <div class="row">${featured?`<a class="btn p" href="#/filme/${esc(featured.id)}">Ver filme</a>`:'<button class="btn p" data-a="newMovie">Cadastrar filme</button>'}
   ${S.movies.size?'<button class="btn" data-a="pick">Sortear filme</button>':'<a class="btn" href="#/backup">Trazer backup</a>'}</div></div></div>
+  ${catalogHTML()}
   <div class="metrics"><a href="#/colecao" data-a="goSeen"><b>${watched.size}</b>Assistidos</a><a href="#/diario"><b>${S.sessions.length}</b>Sessões</a><a href="#/colecao" data-a="goWant"><b>${want.length}</b>Na fila</a><a href="#/estatisticas"><b>${rated.length?fnum(avg(rated)):'–'}</b>Nota média</a></div>
   ${queue.length?sec('Quero assistir',rail(queue),'<a href="#/colecao" data-a="goWant">Ver fila →</a>'):''}
   ${dated.length?sec('Últimas sessões',`<div class="strip">${dated.slice(0,12).map(id=>{const x=sessionsOf(id)[0];return card(S.movies.get(id),fdate(x.date)+' '+stars(x.rating))}).join('')}</div>`,'<a href="#/diario">Ver diário →</a>'):''}
@@ -224,6 +225,88 @@ function backupPage(){
   ${sec('Recuperação',`<p class="sm mu" style="margin-bottom:12px">Quando houver conflito de sincronização, uma cópia dos dois lados fica neste dispositivo.</p><div class="row"><button class="btn" data-a="recoverLocal">Exportar cópia local</button><button class="btn" data-a="recoverCloud">Exportar cópia da nuvem</button></div>`)}`;
 }
 
+/* ---------- Catálogo da tela inicial ---------- */
+/* Listas fixas; capas e IDs vêm da busca do TMDB e ficam em cache por 7 dias. */
+const CATALOG=[
+  ['pop','Grandes sucessos','Oppenheimer|2023;Barbie|2023;Duna: Parte Dois|2024;Vingadores: Ultimato|2019;Avatar|2009;Titanic|1997;Divertida Mente 2|2024;Coringa|2019;Top Gun: Maverick|2022;Homem-Aranha: Sem Volta para Casa|2021;Deadpool & Wolverine|2024;Jurassic Park|1993'],
+  ['cla','Clássicos','O Poderoso Chefão|1972;Pulp Fiction|1994;Forrest Gump|1994;Um Sonho de Liberdade|1994;Clube da Luta|1999;Matrix|1999;De Volta para o Futuro|1985;O Iluminado|1980;Os Bons Companheiros|1990;Gladiador|2000;O Silêncio dos Inocentes|1991'],
+  ['sci','Ficção e aventura','Interestelar|2014;A Origem|2010;Blade Runner 2049|2017;A Chegada|2016;Mad Max: Estrada da Fúria|2015;Alien, o Oitavo Passageiro|1979;O Senhor dos Anéis: A Sociedade do Anel|2001;Harry Potter e a Pedra Filosofal|2001;Star Wars|1977;O Exterminador do Futuro 2|1991'],
+  ['ani','Animação','A Viagem de Chihiro|2001;Toy Story|1995;Shrek|2001;O Rei Leão|1994;Procurando Nemo|2003;Up: Altas Aventuras|2009;Viva: A Vida é uma Festa|2017;Homem-Aranha no Aranhaverso|2018;Ratatouille|2007;WALL·E|2008'],
+  ['ter','Terror e suspense','Corra!|2017;Hereditário|2018;Um Lugar Silencioso|2018;Invocação do Mal|2013;It: A Coisa|2017;Pânico|1996;Se7en|1995;Parasita|2019;O Exorcista|1973;Ilha do Medo|2010'],
+  ['br','Do Brasil','Ainda Estou Aqui|2024;Cidade de Deus|2002;O Auto da Compadecida|2000;Tropa de Elite|2007;Central do Brasil|1998;Bacurau|2019;Que Horas Ela Volta?|2015;Carandiru|2003;Minha Mãe é uma Peça|2013;Lisbela e o Prisioneiro|2003'],
+];
+const CAT_KEY='sessao-catalogo-v1';
+let catCache={}, catError='';
+try{catCache=JSON.parse(localStorage.getItem(CAT_KEY))||{}}catch{}
+const catBusy=new Set(), catSaving=new Set();
+const catFind=t=>findDup({tmdbId:t.id,title:t.title,originalTitle:t.original_title,year:+(t.release_date||'').slice(0,4)||0});
+function catCard(t){
+  const m=catFind(t), seen=!!m&&isWatched(m.id), want=!!m&&!seen&&!!m.watchlist, busy=catSaving.has(t.id), img=tmdbImg(t.poster_path,'w342');
+  const inner=img?`<img src="${img}" alt="${esc(t.title)}" loading="lazy">`:`<span>${esc(t.title)}</span>`;
+  const btn=(action,on,label,off)=>`<button type="button" data-a="${action}" data-id="${t.id}" aria-pressed="${on}"${off?' disabled':''}>${label}</button>`;
+  return`<div class="cat-card">${m?`<a class="cat-poster" href="#/filme/${esc(m.id)}">${inner}</a>`:`<div class="cat-poster">${inner}</div>`}<span class="cat-t">${esc(t.title)}</span>
+  <div class="cat-acts">${btn('catSeen',seen,seen?'✓ Assistido':'✓ Assisti',busy)}${btn('catWant',want,want?'✓ Na fila':'+ Quero',busy||seen)}</div></div>`;
+}
+const catBody=key=>catCache[key]?.items.length?catCache[key].items.map(catCard).join(''):`<p class="mu sm">${esc(catError||'Carregando…')}</p>`;
+const catalogHTML=()=>CATALOG.map(([k,title])=>sec(title,`<div class="cat-strip" data-row="${k}">${catBody(k)}</div>`)).join('');
+function catPaint(key){
+  const el=$(`[data-row="${key}"]`);if(!el)return;
+  const x=el.scrollLeft;el.innerHTML=catBody(key);el.scrollLeft=x;
+}
+async function catLoad(){
+  for(const [key,,list] of CATALOG){
+    if(catBusy.has(key)||Date.now()-(catCache[key]?.t||0)<7*864e5)continue;
+    catBusy.add(key);
+    try{
+      const found=await parallelLimit(list.split(';'),3,async line=>{
+        const info=queryInfo(line);
+        try{
+          const rows=((await api('/api/search?q='+encodeURIComponent(info.q))).results||[]).filter(r=>r.poster_path&&r.title);
+          return rows.find(r=>searchMatch(r,info))||rows.find(r=>+(r.release_date||'').slice(0,4)===info.year)||null;
+        }catch(e){catError=e.message;return null}
+      });
+      const items=found.filter(Boolean).map(r=>({id:Number(r.id),title:r.title,original_title:r.original_title,release_date:r.release_date,poster_path:r.poster_path}));
+      if(items.length){
+        catError='';
+        catCache[key]={t:items.length>=found.length-2?Date.now():0,items};
+        try{localStorage.setItem(CAT_KEY,JSON.stringify(catCache))}catch{}
+      }
+    }finally{catBusy.delete(key)}
+    catPaint(key);
+  }
+}
+async function catMark(tid,kind){
+  const t=Object.values(catCache).flatMap(c=>c.items).find(x=>x.id===tid);
+  if(!t||catSaving.has(tid))return;
+  const repaint=()=>CATALOG.forEach(([k])=>catPaint(k));
+  catSaving.add(tid);repaint();
+  try{
+    let old=catFind(t), movie=null, cover=null;
+    if(!old){
+      movie=movieFromTMDB(await api('/api/movie/'+tid),tid);
+      cover=await posterFromTMDB(t.poster_path);
+      old=catFind(t); // pode ter chegado pela sincronização durante a busca
+      if(old)cover=null;
+    }
+    const m={...(old||movie)};
+    let msg;
+    if(kind==='seen'){
+      if(old&&sessionsOf(old.id).length){toast('Esse filme tem sessões no diário. Para desmarcar, exclua as sessões na ficha.',true);return}
+      m.watchedUndated=!(old&&old.watchedUndated);
+      if(m.watchedUndated)m.watchlist=false;
+      msg=m.watchedUndated?'Marcado como assistido.':'Desmarcado.';
+    }else{
+      m.watchlist=!m.watchlist;
+      msg=m.watchlist?'Adicionado em Quero assistir.':'Removido da fila.';
+    }
+    const scroll=$$('.cat-strip').map(x=>x.scrollLeft);
+    catSaving.delete(tid);
+    await commit(s=>{s('movies').put(m);if(cover)s('covers').put({id:m.id,...cover})},msg);
+    $$('.cat-strip').forEach((x,i)=>x.scrollLeft=scroll[i]||0);
+  }catch(e){toast(e.message,true)}
+  finally{catSaving.delete(tid);repaint()}
+}
+
 /* ---------- Navegação ---------- */
 const ICON={backup:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',inicio:'M3 11l9-8 9 8v9H3z',colecao:'M4 4h6v16H4zM14 4h6v16h-6z',diario:'M5 4h14v17H5zM8 2v4M16 2v4M5 10h14',listas:'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',estatisticas:'M5 21V11M12 21V4M19 21v-7'};
 ICON.conta='M20 21v-2a7 7 0 0 0-7-7h-2a7 7 0 0 0-7 7v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z';
@@ -237,6 +320,7 @@ function render(){
   const on={filme:'colecao',lista:'listas'}[p]||p||'inicio';
   $('#nav').innerHTML=NAV.map(([k,t])=>`<a href="#/${k}" class="${on===k?'on ':''}nav-${k}" ${on===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]}"/></svg>${t}</a>`).join('');
   app.innerHTML=(pages[p]||home)();
+  if($('.cat-strip'))catLoad();
   const imp=$('#imp');if(imp)imp.onchange=()=>imp.files[0]&&importBackup(imp.files[0]);
 }
 addEventListener('hashchange',()=>{if(dlg.open)dlg.close();render();scrollTo(0,0);app.style.animation='none';app.offsetWidth;app.style.animation=''});
@@ -841,6 +925,8 @@ const ACT={
   close:()=>dlg.close(),
   newMovie:()=>movieForm(),
   batch:()=>batchForm(),
+  catSeen:id=>catMark(+id,'seen'),
+  catWant:id=>catMark(+id,'want'),
   markSeen:id=>{const m=S.movies.get(id);if(!m||sessionsOf(id).length)return;const val=!m.watchedUndated;commit(s=>s('movies').put({...m,watchedUndated:val,watchlist:val?false:m.watchlist}),val?'Marcado como assistido, sem data.':'Marcação removida.');},
   editMovie:id=>movieForm(id),
   log:id=>sessionForm(id),
