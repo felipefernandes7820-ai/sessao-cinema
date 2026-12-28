@@ -146,3 +146,13 @@ button.cat-poster:hover{transform:none;outline:2px solid var(--ac)}
 .head .row select{flex:1;min-width:0}
 }
 .findline>button:first-child{min-height:52px;font-size:16px}
+.goal{margin:0 0 26px}
+.goal-top{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin-bottom:8px}
+.goal-top b{font-family:var(--display);font-size:26px}
+.goal-top button{color:var(--mu);font-size:13px;text-decoration:underline;padding:0}
+.goal progress{width:100%;height:6px;appearance:none;border:0;background:var(--s2);border-radius:3px;overflow:hidden;display:block}
+.goal progress::-webkit-progress-bar{background:var(--s2)}
+.goal progress::-webkit-progress-value{background:var(--ac)}
+.goal progress::-moz-progress-bar{background:var(--ac)}
+.cat-filter{display:flex;justify-content:flex-end;margin-bottom:6px}
+.cat-more{margin-top:20px;min-width:0}

@@ -94,6 +94,7 @@ function home(){
   const rail=items=>`<div class="strip">${items.slice(0,14).map(m=>card(m)).join('')}</div>`;
   return`<div class="findline"><button class="btn" data-a="finder"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg> Buscar filmes <kbd>Ctrl K</kbd></button></div>
   ${featured?`<div class="next">${poster(featured)}<div><p class="mu">Próximo da sua fila</p><h1>${esc(featured.title)}</h1><p class="mu">${esc(metadata(featured))}</p><div class="row"><a class="btn p" href="#/filme/${esc(featured.id)}">Ver filme</a><button class="btn" data-a="pick">Sortear filme</button></div></div></div>`:''}
+  ${goalHTML()}
   ${queue.length>1?sec('Quero assistir',rail(queue),'<a href="#/colecao" data-a="goWant">Ver fila</a>'):''}
   ${dated.length?sec('Vistos por último',`<div class="strip">${dated.slice(0,12).map(id=>{const x=sessionsOf(id)[0];return card(S.movies.get(id),fdate(x.date)+' '+stars(x.rating))}).join('')}</div>`,'<a href="#/diario">Ver diário</a>'):''}
   ${catalogHTML()}
@@ -179,7 +180,7 @@ function listPage(id){
 
 function statsPage(){
   const unknown=undatedOnly(), total=watchedIds().size;
-  if(!S.sessions.length)return`<div class="head"><h1>Estatísticas</h1></div><div class="stats"><div class="stat"><b>${total}</b><span>Filmes assistidos</span></div><div class="stat"><b>${unknown.length}</b><span>Sem data</span></div><div class="stat"><b>0</b><span>Sessões datadas</span></div><div class="stat"><b>–</b><span>Média das notas</span></div></div><div style="margin-top:22px">${empty('Ainda não há sessões datadas','Os gráficos por mês, ano, notas e tempo de tela consideram apenas sessões registradas com data.','<button class="btn p" data-a="log">Registrar sessão</button>')}</div>`;
+  if(!S.sessions.length)return`<div class="head"><h1>Estatísticas</h1></div>${goalHTML()}<div class="stats"><div class="stat"><b>${total}</b><span>Filmes assistidos</span></div><div class="stat"><b>${unknown.length}</b><span>Sem data</span></div><div class="stat"><b>0</b><span>Sessões datadas</span></div><div class="stat"><b>–</b><span>Média das notas</span></div></div><div style="margin-top:22px">${empty('Ainda não há sessões datadas','Os gráficos por mês, ano, notas e tempo de tela consideram apenas sessões registradas com data.','<button class="btn p" data-a="log">Registrar sessão</button>')}</div>`;
   const years=[...new Set(S.sessions.map(s=>s.date.slice(0,4)))];
   if(!years.includes(UI.sy))UI.sy='';
   const l=S.sessions.filter(s=>!UI.sy||s.date.startsWith(UI.sy));
@@ -191,12 +192,15 @@ function statsPage(){
   const perYear=[...years].reverse().map(y=>[y,S.sessions.filter(s=>s.date.startsWith(y)).length]);
   const mins=l.reduce((t,s)=>t+S.movies.get(s.movieId).duration,0), missingDuration=l.filter(s=>!S.movies.get(s.movieId).duration).length;
   return`<div class="head"><h1>Estatísticas</h1><select data-f="sy" aria-label="Período" style="width:auto"><option value="">Todo o período</option>${years.map(y=>`<option${UI.sy===y?' selected':''}>${y}</option>`).join('')}</select></div>
+  ${goalHTML()}
   <div class="stats"><div class="stat"><b>${new Set(l.map(s=>s.movieId)).size}</b><span>Filmes com data</span></div><div class="stat"><b>${l.length}</b><span>sessões (${plural(l.filter(s=>s.rewatch).length,'reassistida','reassistidas')})</span></div><div class="stat"><b>${rated.length?fnum(avg(rated.map(s=>s.rating))):'–'}</b><span>média das notas</span></div><div class="stat"><b>${Math.round(mins/60)}h</b><span>de tela</span></div></div>
   ${!UI.sy&&unknown.length?`<div class="notice"><span>${total} filmes assistidos no total, incluindo ${unknown.length} sem data. Os gráficos abaixo usam somente sessões datadas.</span><a href="#/diario">Ver diário</a></div>`:''}
   ${missingDuration?`<p class="mu sm" style="margin-top:9px">Tempo de tela parcial: ${plural(missingDuration,'sessão sem duração informada','sessões sem duração informada')}.</p>`: ''}
   ${sec(`Sessões por mês em ${month}`,cols(perMonth))}
   ${sec('Sessões por ano',bars(perYear.reverse()))}
   <div class="two">${sec('Gêneros mais assistidos',bars(count(m=>m.genres)))}${sec('Diretores mais assistidos',bars(count(m=>m.director)))}
+  ${sec('Atores mais vistos',bars(count(m=>m.cast?m.cast.split(', ').slice(0,4):[])))}
+  ${sec('Décadas',bars(count(m=>m.year?'Anos '+Math.floor(m.year/10)*10:'')))}
   ${sec('Distribuição das notas',cols([.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(n=>[String(n).replace('.',','),rated.filter(s=>s.rating===n).length])))}
   ${sec('Mais bem avaliados',top.length?`<div class="list">${top.map(([m,v])=>`<div class="li"><a class="th" href="#/filme/${esc(m.id)}">${poster(m)}</a><div class="in"><h3><a href="#/filme/${esc(m.id)}">${esc(m.title)}</a></h3><span class="stars">★ ${fnum(v)}</span></div></div>`).join('')}</div>`:'<p class="mu sm">Sem notas neste período.</p>')}</div>
   ${sec('Histórico de atividade',`<div class="list">${l.slice(0,15).map(s=>{const m=S.movies.get(s.movieId);return`<div class="li"><span class="mu sm" style="width:92px;flex:none">${fdate(s.date)}</span><div class="in"><a href="#/filme/${esc(m.id)}">${esc(m.title)}</a></div>${stars(s.rating)}</div>`}).join('')}</div>`,'<a href="#/diario">Diário completo</a>')}`;
@@ -208,6 +212,24 @@ function backupPage(){
   ${sec('Exportar',`<p class="sm mu" style="margin-bottom:12px">${plural(S.movies.size,'filme','filmes')}, ${plural(S.sessions.length,'sessão','sessões')} e ${plural(S.lists.length,'lista','listas')}, com as capas.</p><button class="btn p" data-a="export">Exportar backup</button>`)}
   ${sec('Importar',`<p class="sm mu" style="margin-bottom:12px">Restaure um arquivo exportado pelo Sessão ou leve seus filmes, sessões, listas e capas para outro dispositivo. A importação aceita backups da versão anterior. Após entrar na mesma conta, os dados sincronizam automaticamente entre dispositivos.</p><label class="btn">Escolher arquivo<input type="file" id="imp" accept=".json,application/json" hidden></label>`)}
   ${sec('Recuperação',`<p class="sm mu" style="margin-bottom:12px">Quando houver conflito de sincronização, uma cópia dos dois lados fica neste dispositivo.</p><div class="row"><button class="btn" data-a="recoverLocal">Exportar cópia local</button><button class="btn" data-a="recoverCloud">Exportar cópia da nuvem</button></div>`)}`;
+}
+
+/* ---------- Meta do ano (guardada neste aparelho) ---------- */
+const goalKey=()=>'sessao-meta-'+today().slice(0,4);
+const getGoal=()=>{try{return+localStorage.getItem(goalKey())||0}catch{return 0}};
+function goalHTML(){
+  const year=today().slice(0,4), goal=getGoal();
+  const n=new Set(S.sessions.filter(x=>x.date.startsWith(year)).map(x=>x.movieId)).size;
+  if(!goal)return`<div class="goal"><button type="button" class="btn" data-a="goal">Definir meta de filmes para ${year}</button></div>`;
+  return`<div class="goal"><div class="goal-top"><span><b>${n}</b> de ${goal} filmes em ${year}${n>=goal?'. Meta batida!':''}</span><button type="button" data-a="goal">Alterar meta</button></div><progress max="${goal}" value="${Math.min(n,goal)}" aria-label="Meta de ${year}"></progress></div>`;
+}
+function goalForm(){
+  openForm(`<h3>Meta de ${today().slice(0,4)}</h3><label style="margin-top:14px">Quantos filmes? (0 remove a meta)<input name="goal" type="number" inputmode="numeric" min="0" max="2000" value="${getGoal()||''}"></label>`,
+  async f=>{
+    const n=Number(f.elements.goal.value||0);
+    if(!Number.isInteger(n)||n<0||n>2000)throw new Error('Informe um número de 0 a 2000.');
+    localStorage.setItem(goalKey(),n);dlg.close();render();
+  },true);
 }
 
 /* ---------- Catálogo da tela inicial ---------- */
@@ -224,7 +246,8 @@ const CATALOG=[
   ['br','Do Brasil','Ainda Estou Aqui|2024;Cidade de Deus|2002;O Auto da Compadecida|2000;Tropa de Elite|2007;Central do Brasil|1998;Bacurau|2019;Que Horas Ela Volta?|2015;Carandiru|2003;Minha Mãe é uma Peça|2013;Lisbela e o Prisioneiro|2003'],
 ];
 const CAT_KEY='sessao-catalogo-v1';
-let catCache={}, catError='';
+let catCache={}, catError='', hideSeen=false;
+try{hideSeen=localStorage.getItem('sessao-ocultar-vistos')==='1'}catch{}
 try{catCache=JSON.parse(localStorage.getItem(CAT_KEY))||{}}catch{}
 const catBusy=new Set(), catSaving=new Set(), tmdbItems=new Map();
 let dlgRefresh=null; // redesenha cartões abertos no diálogo (busca ou detalhes)
@@ -243,26 +266,42 @@ function catCard(t){
 async function catInfo(tid){
   const t=tmdbItems.get(tid);if(!t)return;
   panel(`<div id="cat-info" data-tid="${tid}"><div class="head"><h2>${esc(t.title)}</h2><button class="btn" data-a="close">Fechar</button></div>
-  <div class="cat-detail"><div class="cat-poster">${catImg(t,'w342')}</div><div><p class="sm mu cat-meta">${esc((t.release_date||'').slice(0,4))}</p><p class="cat-syn">${esc(t.overview||'Carregando…')}</p><div class="cat-people sm mu"></div><div class="cat-slot"></div></div></div></div>`);
+  <div class="cat-detail"><div class="cat-poster">${catImg(t,'w342')}</div><div><p class="sm mu cat-meta">${esc((t.release_date||'').slice(0,4))}</p><p class="cat-syn">${esc(t.overview||'Carregando…')}</p><div class="cat-people sm mu"></div><div class="cat-slot"></div></div></div><div class="cat-more"></div></div>`);
+  let related=[];
   const box=$('#cat-info');
   const paint=()=>{
     if(!box.isConnected)return;
     const m=catFind(t);
-    $('.cat-slot',box).innerHTML=catButtons(t)+(m?`<a class="btn" href="#/filme/${esc(m.id)}" data-a="close">Ver ficha</a>`:'');
+    $('.cat-slot',box).innerHTML=catButtons(t)+(m?`<button type="button" class="btn" data-a="toLists" data-id="${esc(m.id)}">Adicionar a uma lista</button><a class="btn" href="#/filme/${esc(m.id)}" data-a="close">Ver ficha</a>`:'');
+    if(related.length){const el=$('.cat-more .cat-strip',box), x=el?.scrollLeft||0;$('.cat-more',box).innerHTML=sec('Da mesma franquia',`<div class="cat-strip">${related.map(catCard).join('')}</div>`);$('.cat-more .cat-strip',box).scrollLeft=x}
   };
   dlgRefresh=paint;paint();
   try{
-    const full=movieFromTMDB(await api('/api/movie/'+tid),tid);
+    const raw=await api('/api/movie/'+tid), full=movieFromTMDB(raw,tid);
     if(!box.isConnected)return;
     $('.cat-meta',box).textContent=metadata(full);
     $('.cat-syn',box).textContent=full.synopsis||'Sem sinopse em português.';
     $('.cat-people',box).textContent=[full.director&&'Direção: '+full.director,full.cast&&'Elenco: '+full.cast].filter(Boolean).join(' · ');
+    const saga=Number(raw.belongs_to_collection?.id);
+    if(saga){
+      try{
+        const parts=(await api('/api/collection/'+saga)).parts||[];
+        if(!box.isConnected)return;
+        related=parts.filter(r=>r.title&&r.poster_path&&Number(r.id)!==tid).sort((a,b)=>String(a.release_date||'9').localeCompare(String(b.release_date||'9'))).map(slim);
+        paint();
+      }catch{} // a franquia é um extra; os detalhes continuam na tela
+    }
   }catch(e){if(box.isConnected)$('.cat-syn',box).textContent=t.overview||e.message}
 }
 function catScroll(key,dir){const el=$(`[data-row="${key}"]`);el?.scrollBy({left:dir*el.clientWidth*.85,behavior:'smooth'})}
-const catBody=key=>catCache[key]?.items.length?catCache[key].items.map(catCard).join(''):`<p class="mu sm">${esc(catError||'Carregando…')}</p>`;
+const catBody=key=>{
+  const items=catCache[key]?.items||[];
+  if(!items.length)return`<p class="mu sm">${esc(catError||'Carregando…')}</p>`;
+  const shown=hideSeen?items.filter(t=>{const m=catFind(t);return!m||!isWatched(m.id)}):items;
+  return shown.length?shown.map(catCard).join(''):'<p class="mu sm">Você já viu todos desta fileira.</p>';
+};
 const catArrows=k=>`<div class="cat-nav"><button type="button" class="ib" data-a="catPrev" data-id="${k}" aria-label="Anterior">‹</button><button type="button" class="ib" data-a="catNext" data-id="${k}" aria-label="Próximo">›</button></div>`;
-const catalogHTML=()=>CATALOG.map(([k,title])=>sec(title,`<div class="cat-strip" data-row="${k}">${catBody(k)}</div>`,catArrows(k))).join('');
+const catalogHTML=()=>`<div class="cat-filter"><button type="button" class="btn${hideSeen?' on':''}" data-a="hideSeen" aria-pressed="${hideSeen}">${hideSeen?'✓ ':''}Esconder os que já vi</button></div>`+CATALOG.map(([k,title])=>sec(title,`<div class="cat-strip" data-row="${k}">${catBody(k)}</div>`,catArrows(k))).join('');
 function catPaint(key){
   const el=$(`[data-row="${key}"]`);if(!el)return;
   const x=el.scrollLeft;el.innerHTML=catBody(key);el.scrollLeft=x;
@@ -941,6 +980,8 @@ const ACT={
   newMovie:()=>movieForm(),
   batch:()=>batchForm(),
   catInfo:id=>catInfo(+id),
+  goal:goalForm,
+  hideSeen:()=>{hideSeen=!hideSeen;try{localStorage.setItem('sessao-ocultar-vistos',hideSeen?'1':'0')}catch{}render()},
   recent:id=>{SEARCH.q=id;$('#q').value=id;runSearch()},
   catPrev:id=>catScroll(id,-1),
   catNext:id=>catScroll(id,1),
