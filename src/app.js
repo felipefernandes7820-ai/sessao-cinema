@@ -162,6 +162,7 @@ function film(id){
   <button class="btn" data-a="toLists" data-id="${esc(id)}">Listas</button>
   <button class="btn" data-a="editMovie" data-id="${esc(id)}">Editar</button>
   <button class="btn d" data-a="delMovie" data-id="${esc(id)}">Excluir</button></div></div></div>
+  ${m.tmdbId?`<div id="saga" data-tid="${Number(m.tmdbId)}">${sagaHTML(sagaCache.get(Number(m.tmdbId))||[])}</div>`:''}
   ${sec('Suas sessões',ss.length?`<div class="list">${ss.map(s=>sessionRow(s,{showFilm:false})).join('')}</div>`:'<p class="mu sm">Você ainda não registrou nenhuma sessão deste filme.</p>',ss.length?`<span class="mu sm">${plural(ss.length,'sessão','sessões')}</span>`:'')}`;
 }
 
@@ -282,16 +283,26 @@ async function catInfo(tid){
     $('.cat-meta',box).textContent=metadata(full);
     $('.cat-syn',box).textContent=full.synopsis||'Sem sinopse em português.';
     $('.cat-people',box).textContent=[full.director&&'Direção: '+full.director,full.cast&&'Elenco: '+full.cast].filter(Boolean).join(' · ');
-    const saga=Number(raw.belongs_to_collection?.id);
-    if(saga){
-      try{
-        const parts=(await api('/api/collection/'+saga)).parts||[];
-        if(!box.isConnected)return;
-        related=parts.filter(r=>r.title&&r.poster_path&&Number(r.id)!==tid).sort((a,b)=>String(a.release_date||'9').localeCompare(String(b.release_date||'9'))).map(slim);
-        paint();
-      }catch{} // a franquia é um extra; os detalhes continuam na tela
-    }
+    try{related=await sagaOf(tid,raw);paint()}catch{} // a franquia é um extra; os detalhes continuam na tela
   }catch(e){if(box.isConnected)$('.cat-syn',box).textContent=t.overview||e.message}
+}
+const sagaCache=new Map();
+async function sagaOf(tid,raw){
+  if(sagaCache.has(tid))return sagaCache.get(tid);
+  const saga=Number((raw||await api('/api/movie/'+tid)).belongs_to_collection?.id);
+  const parts=saga?(await api('/api/collection/'+saga)).parts||[]:[];
+  const list=parts.filter(r=>r.title&&r.poster_path&&Number(r.id)!==tid).sort((a,b)=>String(a.release_date||'9').localeCompare(String(b.release_date||'9'))).map(slim);
+  sagaCache.set(tid,list);return list;
+}
+const sagaHTML=list=>list.length?sec('Da mesma franquia',`<div class="cat-strip">${list.map(catCard).join('')}</div>`):'';
+/* Na ficha do filme: preenche a seção quando o TMDB responder. */
+async function sagaPaint(){
+  const box=$('#saga');if(!box)return;
+  const tid=Number(box.dataset.tid);
+  try{
+    const list=sagaCache.get(tid)||await sagaOf(tid);
+    if(box.isConnected)box.innerHTML=sagaHTML(list);
+  }catch(e){if(box.isConnected)box.innerHTML=`<p class="mu sm">Não foi possível buscar a franquia: ${esc(e.message)}</p>`}
 }
 function catScroll(key,dir){const el=$(`[data-row="${key}"]`);el?.scrollBy({left:dir*el.clientWidth*.85,behavior:'smooth'})}
 const catBody=key=>{
@@ -374,7 +385,8 @@ function render(){
   const on={filme:'colecao',lista:'listas'}[p]||p||'inicio';
   $('#nav').innerHTML=NAV.map(([k,t])=>`<a href="#/${k}" class="${on===k?'on ':''}nav-${k}" ${on===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]}"/></svg>${t}</a>`).join('');
   app.innerHTML=(pages[p]||home)();
-  if($('.cat-strip'))catLoad();
+  if($('.cat-strip[data-row]'))catLoad();
+  sagaPaint();
   const imp=$('#imp');if(imp)imp.onchange=()=>imp.files[0]&&importBackup(imp.files[0]);
 }
 addEventListener('hashchange',()=>{if(dlg.open)dlg.close();render();scrollTo(0,0);app.style.animation='none';app.offsetWidth;app.style.animation=''});
