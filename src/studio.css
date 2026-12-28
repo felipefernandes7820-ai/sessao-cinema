@@ -156,3 +156,5 @@ button.cat-poster:hover{transform:none;outline:2px solid var(--ac)}
 .goal progress::-moz-progress-bar{background:var(--ac)}
 .cat-filter{display:flex;justify-content:flex-end;margin-bottom:6px}
 .cat-more{margin-top:20px;min-width:0}
+.card .m{display:flex;flex-wrap:wrap;align-items:center;white-space:pre-wrap;column-gap:6px}
+.seen-on{margin-left:auto;font-size:12px}

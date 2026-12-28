@@ -65,7 +65,9 @@ const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 
 /* ---------- Componentes ---------- */
 const poster=m=>urls.has(m.id)?`<span class="poster"><img src="${urls.get(m.id)}" alt="Capa de ${esc(m.title)}" loading="lazy"></span>`:`<span class="poster no">${esc(m.title)}</span>`;
-const card=(m,sub)=>`<a class="card" href="#/filme/${esc(m.id)}" aria-label="${esc(m.title)}${m.year?' ('+m.year+')':''}">${poster(m)}<span class="badges">${m.favorite?'<span class="favmark" title="Favorito" aria-label="Favorito">♥</span>':''}${isWatched(m.id)?'<span class="seenmark" title="Assistido" aria-label="Assistido">✓</span>':m.watchlist?'<span class="wantmark" title="Quero assistir" aria-label="Quero assistir">+</span>':''}</span><span class="t">${esc(m.title)}</span><span class="m">${sub??([m.year||'Ano não informado',stars(ratingOf(m.id))].filter(Boolean).join(' · '))}</span></a>`;
+/* Data da sessão mais recente; quem foi marcado sem data não mostra nada. */
+const seenOn=id=>{const d=sessionsOf(id)[0]?.date;return d?`<span class="seen-on" title="Assistido em ${fdate(d)}">${d.split('-').reverse().join('/')}</span>`:''};
+const card=(m,sub)=>`<a class="card" href="#/filme/${esc(m.id)}" aria-label="${esc(m.title)}${m.year?' ('+m.year+')':''}">${poster(m)}<span class="badges">${m.favorite?'<span class="favmark" title="Favorito" aria-label="Favorito">♥</span>':''}${isWatched(m.id)?'<span class="seenmark" title="Assistido" aria-label="Assistido">✓</span>':m.watchlist?'<span class="wantmark" title="Quero assistir" aria-label="Quero assistir">+</span>':''}</span><span class="t">${esc(m.title)}</span><span class="m">${sub??([m.year||'Ano não informado',stars(ratingOf(m.id))].filter(Boolean).join(' · ')+seenOn(m.id))}</span></a>`;
 const empty=(title,text,btns='')=>`<div class="empty"><h3>${title}</h3><p>${text}</p><div class="row">${btns}</div></div>`;
 const sec=(title,body,link='')=>`<section><div class="sh"><h2>${title}</h2>${link}</div>${body}</section>`;
 function sessionRow(s,{showFilm=true}={}){
