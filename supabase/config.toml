@@ -1,0 +1,5 @@
+project_id = "sessao"
+
+[functions.tmdb]
+# A função valida o JWT do usuário com Auth.getUser antes de consultar o TMDB.
+verify_jwt = false
