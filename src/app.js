@@ -86,8 +86,8 @@ const bars=rows=>{const max=Math.max(...rows.map(r=>r[1]),1);return rows.length?
 const cols=rows=>{const max=Math.max(...rows.map(r=>r[1]),1);return`<div class="cols">${rows.map(([k,v])=>`<div title="${k}: ${v}"><span>${v||''}</span><i style="height:${v/max*78}%"></i><span>${k}</span></div>`).join('')}</div>`};
 
 /* ---------- Páginas ---------- */
-const UI={tab:'all',view:'grid',q:'',genre:'',year:'',min:'',sort:'title',dy:'',dm:'',sy:''};
-try{UI.view=localStorage.getItem('sessao-view')||'grid'}catch{}
+const UI={tab:'all',view:'grid',q:'',genre:'',year:'',min:'',sort:'title',dy:'',dm:'',dq:'',sy:''};
+try{UI.view=localStorage.getItem('sessao-view')||'grid';UI.sort=localStorage.getItem('sessao-sort')||'title'}catch{}
 
 function home(){
   const dated=[...new Set(S.sessions.map(s=>s.movieId))];
@@ -99,6 +99,7 @@ function home(){
   ${goalHTML()}
   ${queue.length>1?sec('Quero assistir',rail(queue),'<a href="#/colecao" data-a="goWant">Ver fila</a>'):''}
   ${dated.length?sec('Vistos por último',`<div class="strip">${dated.slice(0,12).map(id=>{const x=sessionsOf(id)[0];return card(S.movies.get(id),fdate(x.date)+' '+stars(x.rating))}).join('')}</div>`,'<a href="#/diario">Ver diário</a>'):''}
+  <div id="franchises">${franchisesHTML()}</div>
   ${catalogHTML()}
   ${favs.length?sec('Favoritos',rail(favs),'<a href="#/colecao" data-a="goFav">Ver todos</a>'):''}
   ${S.movies.size&&Date.now()-last>30*864e5?'<div class="notice">Guarde uma cópia da coleção.<a href="#/backup">Fazer backup</a></div>':''}`;
@@ -137,13 +138,18 @@ function diary(){
   if(UI.calendar)return calendarPage();
   const years=[...new Set(S.sessions.map(s=>s.date.slice(0,4)))];
   if(!years.includes(UI.dy))UI.dy='';
-  const l=S.sessions.filter(s=>(!UI.dy||s.date.startsWith(UI.dy))&&(!UI.dm||s.date.slice(5,7)===UI.dm));
-  const groups={};l.forEach(s=>(groups[s.date.slice(0,7)]??=[]).push(s));
-  const unknown=undatedOnly();
   return`<div class="head"><h1>Diário</h1><div class="row"><button class="btn" data-a="calendar">Calendário</button>
   <select data-f="dm" aria-label="Mês" style="width:auto"><option value="">Todos os meses</option>${MES.map((m,i)=>{const v=String(i+1).padStart(2,'0');return`<option value="${v}"${UI.dm===v?' selected':''}>${m}</option>`}).join('')}</select>
   <select data-f="dy" aria-label="Ano" style="width:auto"><option value="">Todos os anos</option>${years.map(y=>`<option${UI.dy===y?' selected':''}>${y}</option>`).join('')}</select></div></div>
-  ${l.length?Object.entries(groups).map(([k,v])=>sec(`${MES[k.slice(5)-1]} ${k.slice(0,4)}`,`<div class="list">${v.map(s=>sessionRow(s)).join('')}</div>`,`<span class="mu sm">${plural(v.length,'sessão','sessões')}</span>`)).join(''):empty(S.sessions.length?'Nenhuma sessão neste período':'Nenhuma sessão com data',S.sessions.length?'Escolha outro mês ou ano.':'Cada vez que você assistir a um filme, registre a data e a nota.','<button class="btn p" data-a="log">Registrar sessão</button>')}
+  <input class="diary-q" type="search" data-f="dq" placeholder="Procurar no diário" aria-label="Procurar no diário" value="${esc(UI.dq)}">
+  <div id="diary-body">${diaryBody()}</div>`;
+}
+function diaryBody(){
+  const match=id=>{const m=S.movies.get(id);return!UI.dq||[m?.title,m?.originalTitle].some(v=>norm(v).includes(norm(UI.dq.trim())))};
+  const l=S.sessions.filter(s=>match(s.movieId)&&(!UI.dy||s.date.startsWith(UI.dy))&&(!UI.dm||s.date.slice(5,7)===UI.dm));
+  const groups={};l.forEach(s=>(groups[s.date.slice(0,7)]??=[]).push(s));
+  const unknown=undatedOnly().filter(m=>match(m.id));
+  return`${l.length?Object.entries(groups).map(([k,v])=>sec(`${MES[k.slice(5)-1]} ${k.slice(0,4)}`,`<div class="list">${v.map(s=>sessionRow(s)).join('')}</div>`,`<span class="mu sm">${plural(v.length,'sessão','sessões')}</span>`)).join(''):empty(S.sessions.length?'Nenhuma sessão encontrada':'Nenhuma sessão com data',S.sessions.length?'Mude o nome, o mês ou o ano.':'Cada vez que você assistir a um filme, registre a data e a nota.','<button class="btn p" data-a="log">Registrar sessão</button>')}
   ${unknown.length?sec('Assistidos sem data',`<p class="mu sm" style="margin-bottom:12px">${plural(unknown.length,'filme','filmes')} sem sessão datada. Não aparecem nos totais por mês ou ano.</p><div class="list">${unknown.map(m=>`<div class="li"><a class="th" href="#/filme/${esc(m.id)}">${poster(m)}</a><div class="in"><h3><a href="#/filme/${esc(m.id)}">${esc(m.title)}</a></h3><span class="mu sm">${m.year||''}</span></div><button class="btn" data-a="log" data-id="${esc(m.id)}">Dar data</button></div>`).join('')}</div>`):''}`;
 }
 
@@ -249,7 +255,7 @@ const CATALOG=[
   ['br','Do Brasil','Ainda Estou Aqui|2024;Cidade de Deus|2002;O Auto da Compadecida|2000;Tropa de Elite|2007;Central do Brasil|1998;Bacurau|2019;Que Horas Ela Volta?|2015;Carandiru|2003;Minha Mãe é uma Peça|2013;Lisbela e o Prisioneiro|2003'],
 ];
 const CAT_KEY='sessao-catalogo-v1';
-let catCache={}, catError='', hideSeen=false;
+let catCache={}, catError='', hideSeen=false, catPick='';
 try{hideSeen=localStorage.getItem('sessao-ocultar-vistos')==='1'}catch{}
 try{catCache=JSON.parse(localStorage.getItem(CAT_KEY))||{}}catch{}
 const catBusy=new Set(), catSaving=new Set(), tmdbItems=new Map();
@@ -297,6 +303,51 @@ async function sagaOf(tid,raw){
   sagaCache.set(tid,list);return list;
 }
 const sagaHTML=list=>list.length?sec('Da mesma franquia',`<div class="cat-strip">${list.map(catCard).join('')}</div>`):'';
+/* ---------- Complete as franquias ---------- */
+/* Guarda em qual franquia cada filme visto está e quais filmes ela tem; o TMDB é consultado uma vez. */
+const SAGA_KEY='sessao-franquias-v1', WEEK=7*864e5;
+let sagas={of:{},parts:{}}, sagaBusy=false, sagaRetry=0;
+try{const x=JSON.parse(localStorage.getItem(SAGA_KEY));if(x?.of&&x.parts)sagas=x}catch{}
+const watchedTmdb=()=>movies().filter(m=>m.tmdbId&&isWatched(m.id)).map(m=>Number(m.tmdbId));
+function franchisesHTML(){
+  const byId=new Map();
+  for(const tid of watchedTmdb()){const c=sagas.of[tid];if(c&&sagas.parts[c])byId.set(c,sagas.parts[c])}
+  const list=[...byId.values()].map(c=>{
+    const missing=c.items.filter(t=>{const m=catFind(t);return!m||!isWatched(m.id)});
+    return{name:c.name,total:c.items.length,seen:c.items.length-missing.length,missing};
+  }).filter(c=>c.total>1&&c.missing.length).sort((a,b)=>b.seen/b.total-a.seen/a.total||a.missing.length-b.missing.length).slice(0,6);
+  if(!list.length)return'';
+  return sec('Complete as franquias',list.map(c=>`<div class="saga"><p><b>${esc(c.name)}</b> <span class="mu sm">você viu ${c.seen} de ${c.total}</span></p><progress max="${c.total}" value="${c.seen}" aria-label="${esc(c.name)}"></progress><div class="cat-strip">${c.missing.map(catCard).join('')}</div></div>`).join(''));
+}
+function paintFranchises(){
+  const box=$('#franchises');if(!box)return;
+  const x=$$('.cat-strip',box).map(e=>e.scrollLeft);
+  box.innerHTML=franchisesHTML();
+  $$('.cat-strip',box).forEach((e,i)=>e.scrollLeft=x[i]||0);
+}
+async function loadFranchises(){
+  if(sagaBusy||Date.now()<sagaRetry)return;
+  const ids=watchedTmdb();
+  const unknown=ids.filter(id=>sagas.of[id]===undefined);
+  const stale=()=>[...new Set(ids.map(id=>sagas.of[id]).filter(Boolean))].filter(c=>!(Date.now()-sagas.parts[c]?.t<WEEK));
+  if(!unknown.length&&!stale().length)return;
+  sagaBusy=true;
+  try{
+    await parallelLimit(unknown,3,async id=>{
+      try{sagas.of[id]=Number((await api('/api/movie/'+id)).belongs_to_collection?.id)||0}catch{sagaRetry=Date.now()+6e4}
+    });
+    await parallelLimit(stale(),3,async c=>{
+      try{
+        const d=await api('/api/collection/'+c), now=today();
+        const items=(d.parts||[]).filter(r=>r.title&&r.poster_path&&r.release_date&&r.release_date<=now).sort((a,b)=>a.release_date.localeCompare(b.release_date)).map(slim);
+        sagas.parts[c]={t:Date.now(),name:String(d.name||'Franquia').replace(/\s*[:-]?\s*(\(?Cole[çc][ãa]o\)?|Collection)\s*$/i,''),items};
+      }catch{sagaRetry=Date.now()+6e4}
+    });
+    try{localStorage.setItem(SAGA_KEY,JSON.stringify(sagas))}catch{}
+  }finally{sagaBusy=false}
+  paintFranchises();
+}
+
 /* Na ficha do filme: preenche a seção quando o TMDB responder. */
 async function sagaPaint(){
   const box=$('#saga');if(!box)return;
@@ -314,7 +365,12 @@ const catBody=key=>{
   return shown.length?shown.map(catCard).join(''):'<p class="mu sm">Você já viu todos desta fileira.</p>';
 };
 const catArrows=k=>`<div class="cat-nav"><button type="button" class="ib" data-a="catPrev" data-id="${k}" aria-label="Anterior">‹</button><button type="button" class="ib" data-a="catNext" data-id="${k}" aria-label="Próximo">›</button></div>`;
-const catalogHTML=()=>`<div class="cat-filter"><button type="button" class="btn${hideSeen?' on':''}" data-a="hideSeen" aria-pressed="${hideSeen}">${hideSeen?'✓ ':''}Esconder os que já vi</button></div>`+CATALOG.map(([k,title])=>sec(title,`<div class="cat-strip" data-row="${k}">${catBody(k)}</div>`,catArrows(k))).join('');
+const catalogHTML=()=>{
+  const chip=(k,t)=>`<button type="button" class="btn${catPick===k?' on':''}" data-a="catPick" data-id="${k}" aria-pressed="${catPick===k}">${t}</button>`;
+  const rows=CATALOG.filter(([k])=>!catPick||k===catPick);
+  return`<div class="cat-bar"><div class="cat-chips">${chip('','Tudo')}${CATALOG.map(([k,t])=>chip(k,t)).join('')}</div><button type="button" class="btn${hideSeen?' on':''}" data-a="hideSeen" aria-pressed="${hideSeen}">${hideSeen?'✓ ':''}Esconder os que já vi</button></div>`
+    +rows.map(([k,title])=>sec(title,`<div class="${catPick?'cat-grid':'cat-strip'}" data-row="${k}">${catBody(k)}</div>`,catPick?'':catArrows(k))).join('');
+};
 function catPaint(key){
   const el=$(`[data-row="${key}"]`);if(!el)return;
   const x=el.scrollLeft;el.innerHTML=catBody(key);el.scrollLeft=x;
@@ -344,7 +400,7 @@ async function catLoad(){
 async function catMark(tid,kind){
   const t=tmdbItems.get(tid);
   if(!t||catSaving.has(tid))return;
-  const repaint=()=>{CATALOG.forEach(([k])=>catPaint(k));paintSearch();dlgRefresh?.()};
+  const repaint=()=>{CATALOG.forEach(([k])=>catPaint(k));paintFranchises();paintSearch();dlgRefresh?.()};
   catSaving.add(tid);repaint();
   try{
     let old=catFind(t), movie=null, cover=null;
@@ -387,8 +443,9 @@ function render(){
   const on={filme:'colecao',lista:'listas'}[p]||p||'inicio';
   $('#nav').innerHTML=NAV.map(([k,t])=>`<a href="#/${k}" class="${on===k?'on ':''}nav-${k}" ${on===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]}"/></svg>${t}</a>`).join('');
   app.innerHTML=(pages[p]||home)();
-  if($('.cat-strip[data-row]'))catLoad();
+  if($('[data-row]'))catLoad();
   sagaPaint();
+  if($('#franchises'))loadFranchises();
   const imp=$('#imp');if(imp)imp.onchange=()=>imp.files[0]&&importBackup(imp.files[0]);
 }
 addEventListener('hashchange',()=>{if(dlg.open)dlg.close();render();scrollTo(0,0);app.style.animation='none';app.offsetWidth;app.style.animation=''});
@@ -995,6 +1052,8 @@ const ACT={
   batch:()=>batchForm(),
   catInfo:id=>catInfo(+id),
   goal:goalForm,
+  hitFilter:id=>{SEARCH.filter=id;paintSearch()},
+  catPick:id=>{catPick=id||'';render()},
   hideSeen:()=>{hideSeen=!hideSeen;try{localStorage.setItem('sessao-ocultar-vistos',hideSeen?'1':'0')}catch{}render()},
   recent:id=>{SEARCH.q=id;$('#q').value=id;runSearch()},
   catPrev:id=>catScroll(id,-1),
@@ -1035,6 +1094,8 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(e
 document.addEventListener('input',e=>{
   const k=e.target.dataset.f;if(!k)return;
   UI[k]=e.target.value;
+  if(k==='sort')try{localStorage.setItem('sessao-sort',UI.sort)}catch{}
+  if(k==='dq'){$('#diary-body').innerHTML=diaryBody();return}
   if($('#results'))$('#results').innerHTML=results();else render();
 });
 
@@ -1256,7 +1317,7 @@ function panel(html){
   dlg.showModal();dlg.scrollTop=0;
 }
 /* ---------- Busca (página inteira) ---------- */
-const SEARCH={q:'',found:[],status:'',ctl:null,timer:0};
+const SEARCH={q:'',found:[],status:'',ctl:null,timer:0,filter:'all'};
 const RECENT_KEY='sessao-buscas';
 const recent=()=>{try{return JSON.parse(localStorage.getItem(RECENT_KEY))||[]}catch{return[]}};
 function remember(q){try{localStorage.setItem(RECENT_KEY,JSON.stringify([q,...recent().filter(x=>norm(x)!==norm(q))].slice(0,6)))}catch{}}
@@ -1280,15 +1341,26 @@ function mineHTML(){
   const l=movies().filter(m=>[m.title,m.originalTitle,m.director,m.cast].some(v=>norm(v).includes(q))).slice(0,12);
   return l.length?sec('Na sua coleção',`<div class="strip">${l.map(m=>card(m)).join('')}</div>`):'';
 }
+/* "Visto em 11 out 2026 ★★★★" para filmes que já estão no diário. */
+function watchedNote(t){
+  const m=catFind(t);if(!m||!isWatched(m.id))return'';
+  const d=sessionsOf(m.id)[0]?.date;
+  return`<p class="hit-seen">${d?'Visto em '+fdate(d):'Visto, sem data'} ${stars(ratingOf(m.id))}</p>`;
+}
 function hitRow(r){
   const t=slim(r);tmdbItems.set(t.id,t);
   const year=(t.release_date||'').slice(0,4), orig=t.original_title&&t.original_title!==t.title?t.original_title:'';
   return`<div class="hit"><button type="button" class="cat-poster" data-a="catInfo" data-id="${t.id}" aria-label="Detalhes de ${esc(t.title)}">${catImg(t,'w185')}</button>
-  <div class="hit-in"><button type="button" class="hit-title" data-a="catInfo" data-id="${t.id}">${esc(t.title)} <span>${year}</span></button>${orig?`<p class="hit-orig">${esc(orig)}</p>`:''}<p class="hit-syn">${esc(t.overview||'')}</p>${catButtons(t)}</div></div>`;
+  <div class="hit-in"><button type="button" class="hit-title" data-a="catInfo" data-id="${t.id}">${esc(t.title)} <span>${year}</span></button>${orig?`<p class="hit-orig">${esc(orig)}</p>`:''}${watchedNote(t)}<p class="hit-syn">${esc(t.overview||'')}</p>${catButtons(t)}</div></div>`;
 }
 function hitsHTML(){
   if(SEARCH.status)return`<p class="mu">${esc(SEARCH.status)}</p>`;
-  if(SEARCH.found.length)return`<div class="hits">${SEARCH.found.map(hitRow).join('')}</div>`;
+  if(SEARCH.found.length){
+    const seen=r=>{const m=catFind(slim(r));return!!m&&isWatched(m.id)};
+    const shown=SEARCH.filter==='all'?SEARCH.found:SEARCH.found.filter(r=>seen(r)===(SEARCH.filter==='seen'));
+    return`<div class="chips">${[['all','Todos'],['unseen','Não vi'],['seen','Já vi']].map(([k,t])=>`<button type="button" class="btn${SEARCH.filter===k?' on':''}" data-a="hitFilter" data-id="${k}" aria-pressed="${SEARCH.filter===k}">${t}</button>`).join('')}</div>`
+      +(shown.length?`<div class="hits">${shown.map(hitRow).join('')}</div>`:'<p class="mu">Nenhum resultado neste filtro.</p>');
+  }
   const r=recent();
   return r.length?`<p class="mu sm">Buscas recentes</p><div class="chips">${r.map(x=>`<button type="button" class="btn" data-a="recent" data-id="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:'<p class="mu">Digite o nome de um filme. Você pode juntar o ano, como “Duna 2021”.</p>';
 }

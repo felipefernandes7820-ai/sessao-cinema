@@ -158,3 +158,16 @@ button.cat-poster:hover{transform:none;outline:2px solid var(--ac)}
 .cat-more{margin-top:20px;min-width:0}
 .card .m{display:flex;flex-wrap:wrap;align-items:center;white-space:pre-wrap;column-gap:6px}
 .seen-on{flex-basis:100%;font-size:12px}
+.saga{margin-bottom:22px;min-width:0}
+.saga progress{width:100%;max-width:260px;height:5px;appearance:none;border:0;background:var(--s2);border-radius:3px;overflow:hidden;display:block;margin:4px 0 10px}
+.saga progress::-webkit-progress-bar{background:var(--s2)}
+.saga progress::-webkit-progress-value{background:var(--ac)}
+.saga progress::-moz-progress-bar{background:var(--ac)}
+.hit-seen{font-size:13px;color:var(--ac);margin-top:2px}
+.searchpage .chips{margin-bottom:6px}
+.chips .btn.on,.cat-chips .btn.on{background:var(--ac);border-color:var(--ac);color:#1b1608}
+.cat-bar{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px;min-width:0}
+.cat-chips{display:flex;gap:8px;overflow-x:auto;min-width:0;padding-bottom:2px}
+.cat-chips .btn,.cat-bar>.btn{white-space:nowrap;flex:none}
+@media(max-width:700px){.cat-bar{flex-direction:column;align-items:stretch}}
+.diary-q{width:100%;margin-bottom:18px}
