@@ -1,6 +1,7 @@
 
 import { supabase, configured, localMode, tmdbFetch, readRemote, pushRemote, reconcile, snapshotBackup, fingerprint } from './cloud.js';
 'use strict';
+import {retroData,retroImage} from './retro.js';
 const $=(s,el=document)=>el.querySelector(s), $$=(s,el=document)=>[...el.querySelectorAll(s)];
 const app=$('#app'), dlg=$('#dlg'), ask=$('#ask');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -95,6 +96,7 @@ function home(){
   let last=0;try{last=+localStorage.getItem('sessao-backup')||0}catch{}
   const rail=items=>`<div class="strip">${items.slice(0,14).map(m=>card(m)).join('')}</div>`;
   return`<div class="findline"><button class="btn" data-a="finder"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg> Buscar filmes <kbd>Ctrl K</kbd></button></div>
+  ${retroBanner()}
   ${featured?`<div class="next">${poster(featured)}<div><p class="mu">Próximo da sua fila</p><h1>${esc(featured.title)}</h1><p class="mu">${esc(metadata(featured))}</p><div class="row"><a class="btn p" href="#/filme/${esc(featured.id)}">Ver filme</a><button class="btn" data-a="pick">Sortear filme</button></div></div></div>`:''}
   ${goalHTML()}
   ${queue.length>1?sec('Quero assistir',rail(queue),'<a href="#/colecao" data-a="goWant">Ver fila</a>'):''}
@@ -201,6 +203,7 @@ function statsPage(){
   const perYear=[...years].reverse().map(y=>[y,S.sessions.filter(s=>s.date.startsWith(y)).length]);
   const mins=l.reduce((t,s)=>t+S.movies.get(s.movieId).duration,0), missingDuration=l.filter(s=>!S.movies.get(s.movieId).duration).length;
   return`<div class="head"><h1>Estatísticas</h1><select data-f="sy" aria-label="Período" style="width:auto"><option value="">Todo o período</option>${years.map(y=>`<option${UI.sy===y?' selected':''}>${y}</option>`).join('')}</select></div>
+  <a class="retro-banner" href="#/retro/${UI.sy||retroYear()}"><b>Retrospectiva do ano</b><span>Seus melhores filmes e uma imagem para compartilhar</span></a>
   ${goalHTML()}
   <div class="stats"><div class="stat"><b>${new Set(l.map(s=>s.movieId)).size}</b><span>Filmes com data</span></div><div class="stat"><b>${l.length}</b><span>sessões (${plural(l.filter(s=>s.rewatch).length,'reassistida','reassistidas')})</span></div><div class="stat"><b>${rated.length?fnum(avg(rated.map(s=>s.rating))):'–'}</b><span>média das notas</span></div><div class="stat"><b>${Math.round(mins/60)}h</b><span>de tela</span></div></div>
   ${!UI.sy&&unknown.length?`<div class="notice"><span>${total} filmes assistidos no total, incluindo ${unknown.length} sem data. Os gráficos abaixo usam somente sessões datadas.</span><a href="#/diario">Ver diário</a></div>`:''}
@@ -221,6 +224,42 @@ function backupPage(){
   ${sec('Exportar',`<p class="sm mu" style="margin-bottom:12px">${plural(S.movies.size,'filme','filmes')}, ${plural(S.sessions.length,'sessão','sessões')} e ${plural(S.lists.length,'lista','listas')}, com as capas.</p><button class="btn p" data-a="export">Exportar backup</button>`)}
   ${sec('Importar',`<p class="sm mu" style="margin-bottom:12px">Restaure um arquivo exportado pelo Sessão ou leve seus filmes, sessões, listas e capas para outro dispositivo. A importação aceita backups da versão anterior. Após entrar na mesma conta, os dados sincronizam automaticamente entre dispositivos.</p><label class="btn">Escolher arquivo<input type="file" id="imp" accept=".json,application/json" hidden></label>`)}
   ${sec('Recuperação',`<p class="sm mu" style="margin-bottom:12px">Quando houver conflito de sincronização, uma cópia dos dois lados fica neste dispositivo.</p><div class="row"><button class="btn" data-a="recoverLocal">Exportar cópia local</button><button class="btn" data-a="recoverCloud">Exportar cópia da nuvem</button></div>`)}`;
+}
+
+/* ---------- Retrospectiva do ano ---------- */
+// em janeiro ainda interessa o ano que acabou
+const retroYear=()=>{const t=today(),y=+t.slice(0,4);return String(t.slice(5,7)==='01'?y-1:y)};
+const retroYears=()=>[...new Set(S.sessions.map(s=>s.date.slice(0,4)))].sort().reverse();
+function retroBanner(){
+  const y=retroYear();
+  if(!['12','01'].includes(today().slice(5,7))||!retroYears().includes(y))return'';
+  return`<a class="retro-banner" href="#/retro/${y}"><b>Seu ${y} no cinema</b><span>Ver a retrospectiva</span></a>`;
+}
+function retroPage(id){
+  const years=retroYears(), year=years.includes(id)?id:years.includes(retroYear())?retroYear():years[0];
+  const d=year&&retroData(year,S.sessions,S.movies);
+  if(!d)return`<div class="head"><h1>Retrospectiva</h1></div>${empty('Ainda não há sessões com data','Registre o que assistiu para montar o seu ano.','<button class="btn p" data-a="log">Registrar sessão</button>')}`;
+  const max=Math.max(...d.meses.map(m=>m[1]));
+  const fact=(label,value,extra='')=>value?`<div class="retro-fact"><span>${label}</span><b>${esc(value)}</b>${extra?`<small>${extra}</small>`:''}</div>`:'';
+  const times=r=>r&&plural(r[1],'sessão','sessões');
+  return`<div class="head"><h1>Retrospectiva</h1><div class="row">${years.map(y=>`<a class="btn${y===year?' p':''}" href="#/retro/${y}">${y}</a>`).join('')}</div></div>
+  <div class="retro-hero"><div class="retro-wall" aria-hidden="true">${d.films.filter(f=>urls.has(f.m.id)).slice(0,24).map(f=>`<img src="${urls.get(f.m.id)}" alt="">`).join('')}</div>
+    <div class="retro-title"><p>Seu ano no cinema</p><strong>${year}</strong></div></div>
+  <div class="stats"><div class="stat"><b>${d.films.length}</b><span>${d.films.length===1?'filme':'filmes'}</span></div><div class="stat"><b>${d.hours}h</b><span>de tela</span></div><div class="stat"><b>${d.average?fnum(d.average):'–'}</b><span>média das notas</span></div><div class="stat"><b>${d.rewatches}</b><span>${d.rewatches===1?'reassistida':'reassistidas'}</span></div></div>
+  <div class="row retro-actions"><button class="btn p" data-a="retroShare" data-id="${year}">Compartilhar imagem</button></div>
+  ${d.top.length?sec('Os melhores do ano',`<ol class="retro-top">${d.top.map(f=>`<li>${card(f.m,'★ '+fnum(f.nota))}</li>`).join('')}</ol>`):''}
+  <div class="retro-facts">${fact('Gênero do ano',d.genre?.[0],times(d.genre))}${fact('Direção mais vista',d.director?.[0],times(d.director))}${fact('Quem mais apareceu',d.actor?.[0],times(d.actor))}${fact('Mês mais cinéfilo',d.bestMonth[0],plural(d.bestMonth[1],'sessão','sessões'))}${fact('Primeiro do ano',d.first.title,fdate(d.firstDate))}${fact('Último registrado',d.last.title,fdate(d.lastDate))}${fact('Mais longo',d.longest?.title,d.longest?d.longest.duration+' min':'')}</div>
+  ${sec('Mês a mês',cols(d.meses.map(([m,n])=>[m.slice(0,3),n])))}
+  <p class="mu sm">Contam só as sessões com data registrada em ${year}.</p>`;
+}
+async function retroShare(year){
+  try{
+    const blob=await retroImage(retroData(year,S.sessions,S.movies),id=>urls.get(id));
+    const file=new File([blob],`sessao-${year}.png`,{type:'image/png'});
+    if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    toast('Imagem salva.');
+  }catch(e){if(e.name!=='AbortError')toast('Não foi possível criar a imagem.',true)}
 }
 
 /* ---------- Meta do ano (guardada neste aparelho) ---------- */
@@ -439,8 +478,8 @@ function render(){
   if(!db)return;
   const [p,id]=route();
   document.body.dataset.page=p||"inicio";
-  const pages={busca:searchPage,inicio:home,colecao:collection,diario:diary,listas:lists,estatisticas:statsPage,backup:backupPage,conta:accountPage,filme:()=>film(id),lista:()=>listPage(id)};
-  const on={filme:'colecao',lista:'listas'}[p]||p||'inicio';
+  const pages={busca:searchPage,inicio:home,colecao:collection,diario:diary,listas:lists,estatisticas:statsPage,backup:backupPage,conta:accountPage,filme:()=>film(id),lista:()=>listPage(id),retro:()=>retroPage(id)};
+  const on={filme:'colecao',lista:'listas',retro:'estatisticas'}[p]||p||'inicio';
   $('#nav').innerHTML=NAV.map(([k,t])=>`<a href="#/${k}" class="${on===k?'on ':''}nav-${k}" ${on===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]}"/></svg>${t}</a>`).join('');
   app.innerHTML=(pages[p]||home)();
   if($('[data-row]'))catLoad();
@@ -1052,6 +1091,7 @@ const ACT={
   batch:()=>batchForm(),
   catInfo:id=>catInfo(+id),
   goal:goalForm,
+  retroShare,
   hitFilter:id=>{SEARCH.filter=id;paintSearch()},
   catPick:id=>{catPick=id||'';render()},
   hideSeen:()=>{hideSeen=!hideSeen;try{localStorage.setItem('sessao-ocultar-vistos',hideSeen?'1':'0')}catch{}render()},
