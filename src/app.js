@@ -1,3 +1,5 @@
+import { initTheme } from './theme.js';
+initTheme();
 
 import { supabase, configured, localMode, tmdbFetch, readRemote, pushRemote, reconcile, snapshotBackup, fingerprint } from './cloud.js';
 'use strict';
